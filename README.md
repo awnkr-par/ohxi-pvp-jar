@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.4.0
+## Current version: 0.5.0
 
 ### Implemented
 - `/ohxi info` displays the arena configuration.
@@ -17,9 +17,9 @@ A custom free-for-all PvP plugin for Paper 26.2.
 - Eight cosmetic kill tags: Rookie, Fighter, Slayer, Elite, Veteran, Champion, Legend, and Godlike.
 - `/tag list`, `/tag use <name>`, and `/tag off` manage tags. Equipped tags appear in the player list.
 - `/kit` opens the interactive kit manager GUI.
-- Enter the separate Kit Workshop from the GUI to build loadouts in Creative mode with infinite resources; blocks cannot be broken and PvP is disabled.
-- The Save Current Kit GUI button prompts for a name and saves the current inventory, armor, and offhand.
-- Return to Arena restores the inventory held before entering the workshop; saved kits appear as clickable GUI buttons.
+- Enter a private, temporary Kit Workshop from the GUI. Each player gets an isolated flat world, Creative inventory, and can freely place/break blocks and use crafting stations; PvP and mob spawning are disabled.
+- The Save Current Kit GUI button prompts for a name and saves the current inventory, armor, and offhand. Up to 10 kits are shown in the GUI.
+- Return to Arena restores the inventory held before entering the workshop and deletes that temporary world. Disconnecting also schedules cleanup; abandoned workshop worlds are removed on next startup.
 - `/kit list`, `/kit load <name>`, `/kit create <name>`, and `/kit delete <name>` remain available; create/delete require the workshop.
 - Maximum of 10 saved kits per player. Re-saving an existing name replaces it.
 - Player stats, selected tags, and kits persist across restarts.
@@ -34,10 +34,10 @@ A custom free-for-all PvP plugin for Paper 26.2.
 | `/tag list` | Show unlocked and locked tags |
 | `/tag use <name>` | Equip an unlocked tag |
 | `/tag off` | Hide your tag |
-| `/kit create <name>` | Save your current inventory in the safezone |
+| `/kit create <name>` | Save your current inventory in your private workshop |
 | `/kit load <name>` | Equip a saved kit |
 | `/kit list` | List your saved kits |
-| `/kit delete <name>` | Delete a saved kit in the safezone |
+| `/kit delete <name>` | Delete a saved kit in your private workshop |
 
 ## Kill tag unlocks
 
@@ -62,7 +62,7 @@ Requires JDK 25 and Gradle 9.1 or newer.
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.3.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.5.0.jar`.
 
 ## Planned next milestones
 - Timed arena restoration every 10 minutes.
@@ -72,5 +72,5 @@ The plugin JAR is generated at `build/libs/OhxiPvP-0.3.0.jar`.
 ## Data and safety notes
 - Player statistics and saved kits are stored in `plugins/OhxiPvP/players.db`.
 - Back up that database before replacing or removing the plugin.
-- Kit creation and deletion are restricted to the configured arena safezone.
+- Kit creation and deletion commands are restricted to the private Kit Workshop.
 - Loading a kit replaces the player's current inventory.
