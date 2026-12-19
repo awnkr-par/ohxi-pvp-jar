@@ -46,7 +46,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -355,7 +354,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     }
 
     private void openKitMenu(Player player) {
-        Inventory menu = Bukkit.createInventory(null, 27, "§8Ohxi Kit Manager");
+        Inventory menu = Bukkit.createInventory(null, 45, "§8Ohxi Kit Manager");
         if (isInWorkshop(player)) {
             menu.setItem(11, menuItem(Material.EMERALD, "§aSave Current Kit", "§7Save your current inventory", "§7as a named kit."));
             menu.setItem(15, menuItem(Material.ENDER_PEARL, "§cReturn to Arena", "§7Restore your previous inventory."));
@@ -366,8 +365,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         try (PreparedStatement statement = database.prepareStatement("SELECT name FROM player_kits WHERE uuid = ? ORDER BY name")) {
             statement.setString(1, player.getUniqueId().toString());
             try (ResultSet result = statement.executeQuery()) {
-                int slot = 18;
-                while (result.next() && slot < 27) {
+                int slot = 27;
+                while (result.next() && slot < 37) {
                     String kitName = result.getString("name");
                     menu.setItem(slot++, menuItem(Material.CHEST, "§bKit: " + kitName, "§7Click to load this kit."));
                 }
@@ -532,7 +531,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 List<String> names = new ArrayList<>();
                 while (result.next()) names.add(result.getString("name"));
                 player.sendMessage("§6§lYour kits §7(" + names.size() + "/" + MAX_KITS + ")");
-                player.sendMessage(names.isEmpty() ? "§7No saved kits. Use /kit create <name> in the safezone."
+                player.sendMessage(names.isEmpty() ? "§7No saved kits. Use /kit create <name> in your workshop."
                         : "§f" + String.join("§7, §f", names));
             }
         } catch (SQLException exception) {
