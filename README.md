@@ -12,7 +12,7 @@ A custom free-for-all PvP plugin for the Paper Minecraft server.
 
 ## Build
 
-Requires JDK 25 and Gradle 8.14 or newer.
+Requires JDK 25 and Gradle 9.1 or newer for Java 25 toolchain support.
 
 ```bash
 gradle clean build
