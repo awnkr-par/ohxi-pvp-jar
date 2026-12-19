@@ -1,3 +1,9 @@
+## [0.13.0] - 2026-12-19
+
+### Changed
+- Expand the central safezone from 5x5 to 7x7 blocks (coordinates -3 through 3 on X and Z).
+- Update safezone size shown by /ohxi info and /ohxi setup.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added
