@@ -12,3 +12,7 @@ safezone:
 # The Kit Workshop world (ohxi-kitroom) is generated automatically when entered.
 # The arena is a 100x100 world-border area.
 # The protected safezone is a 5x5 block square centered on block (0, 0).
+
+arena-reset:
+  # Restore changed arena blocks on this interval (600 seconds = 10 minutes).
+  interval-seconds: 600
