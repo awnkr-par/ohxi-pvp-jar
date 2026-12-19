@@ -9,10 +9,21 @@ commands:
     description: OhxiPvP arena information and setup.
     usage: /ohxi [info|setup]
     permission: ohxipvp.use
-    permission-message: "§cYou don't have permission to use this command."
+  stats:
+    description: View persistent PvP kills, deaths, and kill rank.
+    usage: /stats [player]
+    permission: ohxipvp.use
+  tag:
+    description: View, equip, or hide cosmetic kill tags.
+    usage: /tag [list|use <name>|off]
+    permission: ohxipvp.use
+  kit:
+    description: Save, load, list, and delete your PvP kits.
+    usage: /kit [list|create <name>|load <name>|delete <name>]
+    permission: ohxipvp.use
 permissions:
   ohxipvp.use:
-    description: Allows use of /ohxi.
+    description: Allows use of OhxiPvP player commands.
     default: true
   ohxipvp.admin:
     description: Allows arena setup.
