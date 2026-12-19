@@ -25,6 +25,10 @@ commands:
     description: Teleport to the arena spawn.
     usage: /arena
     permission: ohxipvp.use
+  arena:
+    description: Teleport to the arena spawn.
+    usage: /arena
+    permission: ohxipvp.use
 permissions:
   ohxipvp.use:
     description: Allows use of OhxiPvP player commands.
