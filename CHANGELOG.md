@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0] - 2026-12-19
+
+### Added
+- Add /tag grant <player> <tag> for admins to permanently unlock cosmetic tags without changing kill totals.
+- Add /mapreset for admins to immediately restore tracked arena block changes.
+
+### Fixed
+- Route /ohxi explicitly so /ohxi info, /ohxi setup, and /ohxi unset use their own handler.
+- Make /unset and /ohxi unset share the same safezone-disable logic.
+- Make /arena load the configured arena world when it is not currently loaded and report teleport failures clearly.
+
+
 ## [0.9.0] - 2026-12-19
 
 ### Added
