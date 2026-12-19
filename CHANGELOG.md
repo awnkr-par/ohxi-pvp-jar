@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0] - 2026-12-19
+
+### Added
+- /kit opens an interactive kit manager GUI.
+- Enter Kit Workshop button creates/opens a separate flat workshop world.
+- Workshop players receive Creative mode and can place blocks, but cannot break blocks.
+- PvP and mob spawning are disabled in the workshop.
+- Save Current Kit button prompts for a name and snapshots inventory, armor, and offhand.
+- Return to Arena button restores the player's pre-workshop inventory.
+- Saved kits appear as clickable buttons in the GUI.
+- Workshop inventory is restored on normal disconnect.
+
+### Changed
+- Kit creation and deletion now require the Kit Workshop instead of the arena safezone.
+- Version bumped to 0.4.0.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
