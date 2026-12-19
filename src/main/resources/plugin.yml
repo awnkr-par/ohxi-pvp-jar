@@ -1,0 +1,6 @@
+name: OhxiPvP
+version: '${version}'
+main: com.ohxi.pvp.OhxiPvP
+api-version: '26.2'
+description: Custom free-for-all PvP server plugin.
+author: awnkr-par
