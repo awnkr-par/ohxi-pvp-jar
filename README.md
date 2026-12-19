@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.8.0
+## Current version: 0.7.0
 
 ### Implemented
 - `/ohxi info` displays the arena configuration.
@@ -63,7 +63,7 @@ Requires JDK 25 and Gradle 9.1 or newer.
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.8.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.7.0.jar`.
 
 ## Planned next milestones
 - Timed arena restoration every 10 minutes.
