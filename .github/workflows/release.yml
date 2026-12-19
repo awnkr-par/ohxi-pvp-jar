@@ -1,6 +1,8 @@
 name: Publish OhxiPvP Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
