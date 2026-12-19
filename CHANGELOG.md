@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0] - 2026-12-19
+
+### Fixed
+- Keep the 5x5 safezone permanently excluded from scheduled and manual arena block resets, even while safezone protection is disabled with /unset.
+- Log how many safezone blocks were skipped during a reset.
+
+
 ## [0.10.0] - 2026-12-19
 
 ### Added
