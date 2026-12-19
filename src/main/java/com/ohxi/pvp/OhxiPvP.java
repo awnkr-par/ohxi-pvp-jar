@@ -230,6 +230,14 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 player.sendMessage("§aTeleported to the arena spawn.");
                 return true;
             }
+            case "unset" -> {
+                if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
+                getConfig().set("safezone.enabled", false);
+                saveConfig();
+                sender.sendMessage("§aSafezone protection disabled. You can now build in the center.");
+                sender.sendMessage("§7World border and arena spawn were not changed. Run /ohxi setup to re-enable protection.");
+                return true;
+            }
             default -> { }
         }
 
