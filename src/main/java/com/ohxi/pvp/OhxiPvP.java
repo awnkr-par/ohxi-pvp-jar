@@ -26,6 +26,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -87,6 +88,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
     private final Map<Location, BlockState> arenaOriginalBlocks = new HashMap<>();
     private final Set<UUID> awaitingKitName = new HashSet<>();
+    private final Map<UUID, Long> combatTaggedUntil = new HashMap<>();
+    private final Map<UUID, Long> lastCombatWarning = new HashMap<>();
     private record KillTag(String id, String displayName, int kills, String color) { }
 
     @Override
@@ -95,6 +98,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         cleanupAbandonedWorkshopWorlds();
         arenaWorldName = getConfig().getString("arena.world", "");
         getConfig().addDefault("safezone.enabled", true);
+        getConfig().addDefault("combat-tag.duration-seconds", 10);
         getConfig().addDefault("arena-reset.interval-seconds", 600);
         getConfig().options().copyDefaults(true);
         saveConfig();
@@ -581,6 +585,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler
     public void onWorkshopQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        combatTaggedUntil.remove(player.getUniqueId());
+        lastCombatWarning.remove(player.getUniqueId());
         awaitingKitName.remove(player.getUniqueId());
         if (!isInWorkshop(player)) return;
         byte[] backup = workshopBackups.remove(player.getUniqueId());
@@ -866,12 +872,53 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (attacker != null && isInSafezone(attacker.getLocation())) event.setCancelled(true);
+        if (attacker != null && isInSafezone(attacker.getLocation())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (attacker != null && event.getEntity() instanceof Player victim
+                && attacker.getWorld().equals(victim.getWorld())
+                && isArenaWorld(attacker.getWorld()) && event.getFinalDamage() > 0) {
+            tagInCombat(attacker);
+            tagInCombat(victim);
+        }
+    }
+
+    private void tagInCombat(Player player) {
+        long durationMillis = Math.max(1L, getConfig().getLong("combat-tag.duration-seconds", 10L)) * 1000L;
+        combatTaggedUntil.put(player.getUniqueId(), System.currentTimeMillis() + durationMillis);
+    }
+
+    private boolean isCombatTagged(Player player) {
+        Long until = combatTaggedUntil.get(player.getUniqueId());
+        if (until == null) return false;
+        if (until <= System.currentTimeMillis()) {
+            combatTaggedUntil.remove(player.getUniqueId());
+            return false;
+        }
+        return true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPlayerMove(PlayerMoveEvent event) {
+        if (event.getTo() == null || !isInSafezone(event.getTo())
+                || isInSafezone(event.getFrom()) || !isCombatTagged(event.getPlayer())) return;
+        event.setTo(event.getFrom());
+        long now = System.currentTimeMillis();
+        UUID uuid = event.getPlayer().getUniqueId();
+        long lastWarning = lastCombatWarning.getOrDefault(uuid, 0L);
+        if (now - lastWarning >= 1500L) {
+            long secondsLeft = Math.max(1L, (combatTaggedUntil.get(uuid) - now + 999L) / 1000L);
+            event.getPlayer().sendMessage("§cYou cannot enter the safezone while in combat! §7(" + secondsLeft + "s)");
+            lastCombatWarning.put(uuid, now);
+        }
     }
 
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
+        combatTaggedUntil.remove(victim.getUniqueId());
+        lastCombatWarning.remove(victim.getUniqueId());
         if (!isArenaWorld(victim.getWorld())) return;
         try {
             ensurePlayer(victim.getUniqueId());
