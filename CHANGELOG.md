@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0] - 2026-12-19
+
+### Added
+- `/ohxi unset` temporarily disables safezone protection so admins can build in the center.
+- `/ohxi setup` re-enables safezone protection.
+- Safezone protection state is saved in `config.yml` and persists across restarts.
+- `/ohxi info` reports whether safezone protection is enabled.
+
+### Changed
+- Release workflow now publishes only when a version tag (`v*`) is pushed, avoiding repeated releases on every commit to `main`.
+- Version bumped to 0.7.0.
+
 ## [0.6.0] - 2026-12-19
 
 ### Changed
