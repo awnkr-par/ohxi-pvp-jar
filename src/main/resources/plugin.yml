@@ -25,10 +25,10 @@ commands:
     description: Teleport to the arena spawn.
     usage: /arena
     permission: ohxipvp.use
-  arena:
-    description: Teleport to the arena spawn.
-    usage: /arena
-    permission: ohxipvp.use
+  unset:
+    description: Temporarily disable safezone protection for building.
+    usage: /unset
+    permission: ohxipvp.admin
 permissions:
   ohxipvp.use:
     description: Allows use of OhxiPvP player commands.
