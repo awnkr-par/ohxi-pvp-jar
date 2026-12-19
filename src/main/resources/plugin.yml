@@ -18,8 +18,8 @@ commands:
     usage: /tag [list|use <name>|off]
     permission: ohxipvp.use
   kit:
-    description: Save, load, list, and delete your PvP kits.
-    usage: /kit [list|create <name>|load <name>|delete <name>]
+    description: Open the kit GUI, build kits in Creative mode, and save, load, list, or delete them.
+    usage: /kit
     permission: ohxipvp.use
 permissions:
   ohxipvp.use:
