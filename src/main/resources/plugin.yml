@@ -15,7 +15,7 @@ commands:
     permission: ohxipvp.use
   tag:
     description: View, equip, or hide cosmetic kill tags.
-    usage: /tag [list|use <name>|off]
+    usage: /tag [list|use <name>|off] or /tag grant <player> <tag>
     permission: ohxipvp.use
   kit:
     description: Open the kit GUI, build kits in Creative mode, and save, load, list, or delete them.
@@ -28,6 +28,10 @@ commands:
   unset:
     description: Temporarily disable safezone protection for building.
     usage: /unset
+    permission: ohxipvp.admin
+  mapreset:
+    description: Immediately restore tracked arena block changes.
+    usage: /mapreset
     permission: ohxipvp.admin
 permissions:
   ohxipvp.use:
