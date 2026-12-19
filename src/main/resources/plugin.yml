@@ -4,3 +4,16 @@ main: com.ohxi.pvp.OhxiPvP
 api-version: '26.2'
 description: Custom free-for-all PvP server plugin.
 author: awnkr-par
+commands:
+  ohxi:
+    description: OhxiPvP arena information and setup.
+    usage: /ohxi [info|setup]
+    permission: ohxipvp.use
+    permission-message: "§cYou don't have permission to use this command."
+permissions:
+  ohxipvp.use:
+    description: Allows use of /ohxi.
+    default: true
+  ohxipvp.admin:
+    description: Allows arena setup.
+    default: op
