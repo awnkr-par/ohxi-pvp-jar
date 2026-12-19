@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0] - 2026-12-19
+
+### Added
+- Restore arena blocks changed by players and explosions on a configurable 10-minute schedule.
+- Preserve each block's original state, including block data and container contents, during the reset interval.
+- Keep player statistics and saved kits untouched by arena resets.
+
+
 ## [0.8.0] - 2026-12-19
 
 ### Added
