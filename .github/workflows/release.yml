@@ -1,5 +1,5 @@
 name: Publish OhxiPvP Release
-# v0.12.0 release trigger
+# v0.12.0 release trigger (publish)
 # Build and publish v0.12.0 after the combat safezone restriction.
 
 on:
