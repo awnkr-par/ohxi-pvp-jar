@@ -436,8 +436,10 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         player.setGameMode(GameMode.SURVIVAL);
         World arena = arenaWorldName == null ? null : Bukkit.getWorld(arenaWorldName);
         if (arena != null) {
-            int y = arena.getHighestBlockYAt(0, 0) + 1;
-            player.teleport(new Location(arena, 0.5, y, 0.5));
+            Location arenaSpawn = arena.getSpawnLocation();
+            player.teleport(arenaSpawn);
+        } else {
+            player.sendMessage("§cThe configured arena world is not loaded. Contact staff.");
         }
         String temporaryWorld = workshopWorldName(player.getUniqueId());
         Bukkit.getScheduler().runTask(this, () -> deleteWorkshopWorld(temporaryWorld));
@@ -458,7 +460,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             if (!isInWorkshop(player)) return;
             player.closeInventory();
             awaitingKitName.add(player.getUniqueId());
-            player.sendMessage("§eType a kit name in chat (1-16 letters, numbers, _ or -). Type §fcancel §eto stop.");
+            player.sendMessage("§eType your kit name in chat (1-24 characters; letters, numbers, spaces, _ or -). Type §fcancel §eto stop.");
         } else if (name.equals("§cReturn to Arena")) {
             leaveWorkshop(player);
         } else if (name.startsWith("§bKit: ")) {
@@ -503,25 +505,25 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private void handleKitCommand(Player player, String[] args) {
         if (args.length == 0) { openKitMenu(player); return; }
         if (args[0].equalsIgnoreCase("list")) { listKits(player); return; }
-        if (args[0].equalsIgnoreCase("create") && args.length == 2) {
+        if (args[0].equalsIgnoreCase("create") && args.length >= 2) {
             if (!isInWorkshop(player)) { player.sendMessage("§cUse /kit and enter the Kit Workshop first."); return; }
-            saveKit(player, normalizeKitName(args[1]));
+            saveKit(player, normalizeKitName(String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length))));
             return;
         }
-        if (args[0].equalsIgnoreCase("delete") && args.length == 2) {
+        if (args[0].equalsIgnoreCase("delete") && args.length >= 2) {
             if (!isInWorkshop(player)) { player.sendMessage("§cDelete kits in the Kit Workshop."); return; }
-            deleteKit(player, normalizeKitName(args[1]));
+            deleteKit(player, normalizeKitName(String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length))));
             return;
         }
-        if (args[0].equalsIgnoreCase("load") && args.length == 2) {
-            loadKit(player, normalizeKitName(args[1]));
+        if (args[0].equalsIgnoreCase("load") && args.length >= 2) {
+            loadKit(player, normalizeKitName(String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length))));
             return;
         }
-        player.sendMessage("§eUsage: /kit [list|create <name>|load <name>|delete <name>]");
+        player.sendMessage("§eUsage: /kit [list|create <name>|load <name>|delete <name>] (names can contain spaces)");
     }
 
     private String normalizeKitName(String name) {
-        return name != null && name.matches("[A-Za-z0-9_-]{1,16}") ? name.toLowerCase(Locale.ROOT) : null;
+        return name != null && name.trim().matches("[A-Za-z0-9 _-]{1,24}") ? name.trim() : null;
     }
 
     private void listKits(Player player) {
@@ -541,7 +543,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     }
 
     private void saveKit(Player player, String kitName) {
-        if (kitName == null) { player.sendMessage("§cInvalid kit name (1-16 letters, numbers, _ or -)."); return; }
+        if (kitName == null) { player.sendMessage("§cInvalid kit name (1-24 letters, numbers, spaces, _ or -)."); return; }
         try {
             boolean exists;
             try (PreparedStatement check = database.prepareStatement("SELECT 1 FROM player_kits WHERE uuid = ? AND name = ?")) {
