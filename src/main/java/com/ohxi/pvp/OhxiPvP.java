@@ -6,112 +6,452 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.io.BukkitObjectInputStream;
+import org.bukkit.util.io.BukkitObjectOutputStream;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 public final class OhxiPvP extends JavaPlugin implements Listener {
-
-    private static final int SAFEZONE_RADIUS = 2; // 5x5 blocks: -2..2 on X and Z
+    private static final int SAFEZONE_RADIUS = 2;
     private static final double ARENA_SIZE = 100.0;
+    private static final int MAX_KITS = 10;
+    private static final List<KillTag> TAGS = List.of(
+            new KillTag("rookie", "Rookie", 0, "§7"),
+            new KillTag("fighter", "Fighter", 10, "§f"),
+            new KillTag("slayer", "Slayer", 25, "§a"),
+            new KillTag("elite", "Elite", 50, "§b"),
+            new KillTag("veteran", "Veteran", 100, "§e"),
+            new KillTag("champion", "Champion", 250, "§6"),
+            new KillTag("legend", "Legend", 500, "§d"),
+            new KillTag("godlike", "Godlike", 1000, "§c")
+    );
+
     private String arenaWorldName;
+    private Connection database;
+    private record KillTag(String id, String displayName, int kills, String color) { }
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         arenaWorldName = getConfig().getString("arena.world", "");
-        getServer().getPluginManager().registerEvents(this, this);
-        getLogger().info("OhxiPvP " + getPluginMeta().getVersion() + " enabled.");
-        if (arenaWorldName.isBlank()) {
-            getLogger().info("Run /ohxi setup in the world you want to use as the arena.");
-        } else if (Bukkit.getWorld(arenaWorldName) == null) {
-            getLogger().warning("Configured arena world '" + arenaWorldName + "' is not loaded.");
+        if (!openDatabase()) {
+            getServer().getPluginManager().disablePlugin(this);
+            return;
         }
+        getServer().getPluginManager().registerEvents(this, this);
+        for (Player player : Bukkit.getOnlinePlayers()) refreshPlayerListName(player);
+        getLogger().info("OhxiPvP " + getPluginMeta().getVersion() + " enabled.");
+        if (arenaWorldName.isBlank()) getLogger().info("Run /ohxi setup in the arena world.");
+        else if (Bukkit.getWorld(arenaWorldName) == null)
+            getLogger().warning("Configured arena world '" + arenaWorldName + "' is not loaded.");
     }
 
     @Override
     public void onDisable() {
+        if (database != null) {
+            try { database.close(); }
+            catch (SQLException exception) { getLogger().severe("Could not close database: " + exception.getMessage()); }
+        }
         getLogger().info("OhxiPvP disabled.");
+    }
+
+    private boolean openDatabase() {
+        try {
+            if (!getDataFolder().exists() && !getDataFolder().mkdirs())
+                throw new SQLException("Could not create plugin data folder.");
+            database = DriverManager.getConnection("jdbc:sqlite:" + getDataFolder() + "/players.db");
+            try (Statement statement = database.createStatement()) {
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_stats (uuid TEXT PRIMARY KEY, kills INTEGER NOT NULL DEFAULT 0, deaths INTEGER NOT NULL DEFAULT 0, selected_tag TEXT)");
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_kits (uuid TEXT NOT NULL, name TEXT NOT NULL, inventory BLOB NOT NULL, PRIMARY KEY (uuid, name))");
+            }
+            return true;
+        } catch (SQLException exception) {
+            getLogger().severe("Could not initialize SQLite: " + exception.getMessage());
+            return false;
+        }
+    }
+
+    private void ensurePlayer(UUID uuid) throws SQLException {
+        try (PreparedStatement statement = database.prepareStatement("INSERT OR IGNORE INTO player_stats(uuid) VALUES (?)")) {
+            statement.setString(1, uuid.toString());
+            statement.executeUpdate();
+        }
+    }
+
+    private int getStat(UUID uuid, String column) throws SQLException {
+        if (!column.equals("kills") && !column.equals("deaths")) throw new IllegalArgumentException("Invalid stat");
+        ensurePlayer(uuid);
+        try (PreparedStatement statement = database.prepareStatement("SELECT " + column + " FROM player_stats WHERE uuid = ?")) {
+            statement.setString(1, uuid.toString());
+            try (ResultSet result = statement.executeQuery()) { return result.next() ? result.getInt(1) : 0; }
+        }
+    }
+
+    private String getSelectedTag(UUID uuid) throws SQLException {
+        ensurePlayer(uuid);
+        try (PreparedStatement statement = database.prepareStatement("SELECT selected_tag FROM player_stats WHERE uuid = ?")) {
+            statement.setString(1, uuid.toString());
+            try (ResultSet result = statement.executeQuery()) { return result.next() ? result.getString(1) : null; }
+        }
+    }
+
+    private void setSelectedTag(UUID uuid, String tagId) throws SQLException {
+        ensurePlayer(uuid);
+        try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET selected_tag = ? WHERE uuid = ?")) {
+            statement.setString(1, tagId);
+            statement.setString(2, uuid.toString());
+            statement.executeUpdate();
+        }
+    }
+
+    private KillTag getTag(String id) {
+        return TAGS.stream().filter(tag -> tag.id().equalsIgnoreCase(id) || tag.displayName().equalsIgnoreCase(id))
+                .findFirst().orElse(null);
+    }
+
+    private KillTag highestUnlockedTag(int kills) {
+        return TAGS.stream().filter(tag -> kills >= tag.kills())
+                .max(Comparator.comparingInt(KillTag::kills)).orElse(TAGS.get(0));
+    }
+
+    private boolean isTagUnlocked(UUID uuid, KillTag tag) throws SQLException {
+        return getStat(uuid, "kills") >= tag.kills();
+    }
+
+    private void refreshPlayerListName(Player player) {
+        try {
+            String selected = getSelectedTag(player.getUniqueId());
+            if (selected == null) { player.setPlayerListName(player.getName()); return; }
+            KillTag tag = getTag(selected);
+            if (tag == null || !isTagUnlocked(player.getUniqueId(), tag)) {
+                setSelectedTag(player.getUniqueId(), null);
+                player.setPlayerListName(player.getName());
+                return;
+            }
+            player.setPlayerListName(tag.color() + "[" + tag.displayName() + "] §f" + player.getName());
+        } catch (SQLException exception) {
+            getLogger().warning("Could not refresh tag for " + player.getName() + ": " + exception.getMessage());
+        }
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        switch (command.getName().toLowerCase(Locale.ROOT)) {
+            case "stats" -> {
+                if (args.length == 0 && sender instanceof Player player)
+                    showStats(sender, player.getUniqueId(), player.getName());
+                else if (args.length == 1) {
+                    Player target = Bukkit.getPlayerExact(args[0]);
+                    if (target == null) sender.sendMessage("§cThat player must be online.");
+                    else showStats(sender, target.getUniqueId(), target.getName());
+                } else sender.sendMessage("§eUsage: /stats [player]");
+                return true;
+            }
+            case "tag" -> {
+                if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+                handleTagCommand(player, args);
+                return true;
+            }
+            case "kit" -> {
+                if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+                handleKitCommand(player, args);
+                return true;
+            }
+            default -> { }
+        }
+
         if (args.length == 0 || args[0].equalsIgnoreCase("info")) {
             sender.sendMessage("§6§lOhxi PvP §7- §f" + getPluginMeta().getVersion());
             sender.sendMessage("§7Arena: §f" + (arenaWorldName.isBlank() ? "not configured" : arenaWorldName));
             sender.sendMessage("§7Arena size: §f100x100 blocks");
             sender.sendMessage("§7Safezone: §f5x5 blocks at the center");
-            if (sender.hasPermission("ohxipvp.admin")) {
-                sender.sendMessage("§e/ohxi setup §7- configure this world as the arena");
-            }
+            if (sender.hasPermission("ohxipvp.admin")) sender.sendMessage("§e/ohxi setup §7- configure this world");
             return true;
         }
-
         if (args[0].equalsIgnoreCase("setup")) {
-            if (!sender.hasPermission("ohxipvp.admin")) {
-                sender.sendMessage("§cYou don't have permission to do that.");
-                return true;
-            }
-            if (!(sender instanceof Player player)) {
-                sender.sendMessage("Run this command in-game while standing in the arena world.");
-                return true;
-            }
-
+            if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
+            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in-game."); return true; }
             World world = player.getWorld();
             arenaWorldName = world.getName();
             getConfig().set("arena.world", arenaWorldName);
             getConfig().set("arena.center-x", 0.5);
             getConfig().set("arena.center-z", 0.5);
             saveConfig();
-
             world.getWorldBorder().setCenter(0.5, 0.5);
             world.getWorldBorder().setSize(ARENA_SIZE);
             world.getWorldBorder().setWarningDistance(5);
-
             int spawnY = world.getHighestBlockYAt(0, 0) + 1;
-            Location centerSpawn = new Location(world, 0.5, spawnY, 0.5);
-            world.setSpawnLocation(centerSpawn);
-
-            player.sendMessage("§aOhxi PvP arena configured in §f" + world.getName() + "§a.");
-            player.sendMessage("§7World border: §f100x100 §7| Safezone: §f5x5 §7(centered at block 0,0)");
-            player.sendMessage("§7World spawn moved to the center safezone.");
+            world.setSpawnLocation(new Location(world, 0.5, spawnY, 0.5));
+            player.sendMessage("§aArena configured in §f" + world.getName() + "§a.");
+            player.sendMessage("§7World border: §f100x100 §7| Safezone: §f5x5");
             return true;
         }
-
         sender.sendMessage("§eUsage: /ohxi [info|setup]");
         return true;
     }
 
+    private void showStats(CommandSender sender, UUID uuid, String playerName) {
+        try {
+            int kills = getStat(uuid, "kills");
+            int deaths = getStat(uuid, "deaths");
+            KillTag rank = highestUnlockedTag(kills);
+            sender.sendMessage("§6§l" + playerName + "'s stats");
+            sender.sendMessage("§7Kills: §f" + kills + " §8| §7Deaths: §f" + deaths);
+            sender.sendMessage("§7Kill rank: " + rank.color() + rank.displayName());
+        } catch (SQLException exception) {
+            sender.sendMessage("§cCould not load player stats.");
+            getLogger().warning("Stats query failed: " + exception.getMessage());
+        }
+    }
+
+    private void handleTagCommand(Player player, String[] args) {
+        try {
+            if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
+                int kills = getStat(player.getUniqueId(), "kills");
+                String selected = getSelectedTag(player.getUniqueId());
+                player.sendMessage("§6§lYour tags §7(Kills: " + kills + ")");
+                for (KillTag tag : TAGS) {
+                    boolean unlocked = kills >= tag.kills();
+                    String marker = tag.id().equals(selected) ? " §a[Equipped]" : "";
+                    player.sendMessage((unlocked ? "§a✓ " : "§c✗ ") + tag.color() + tag.displayName()
+                            + " §7- " + tag.kills() + " kills" + marker);
+                }
+                player.sendMessage("§7Use /tag use <name> or /tag off.");
+                return;
+            }
+            if (args[0].equalsIgnoreCase("off")) {
+                setSelectedTag(player.getUniqueId(), null);
+                refreshPlayerListName(player);
+                player.sendMessage("§aYour tag has been hidden.");
+                return;
+            }
+            if (args[0].equalsIgnoreCase("use") && args.length == 2) {
+                KillTag tag = getTag(args[1]);
+                if (tag == null) { player.sendMessage("§cUnknown tag. Use /tag list."); return; }
+                if (!isTagUnlocked(player.getUniqueId(), tag)) {
+                    player.sendMessage("§cYou need " + tag.kills() + " kills to unlock that tag.");
+                    return;
+                }
+                setSelectedTag(player.getUniqueId(), tag.id());
+                refreshPlayerListName(player);
+                player.sendMessage("§aEquipped the " + tag.color() + tag.displayName() + " §atag.");
+                return;
+            }
+            player.sendMessage("§eUsage: /tag [list|use <name>|off]");
+        } catch (SQLException exception) {
+            player.sendMessage("§cCould not update your tag.");
+            getLogger().warning("Tag operation failed: " + exception.getMessage());
+        }
+    }
+
+    private void handleKitCommand(Player player, String[] args) {
+        if (args.length == 0 || args[0].equalsIgnoreCase("list")) { listKits(player); return; }
+        if (args[0].equalsIgnoreCase("create") && args.length == 2) {
+            if (!isInSafezone(player.getLocation())) { player.sendMessage("§cCreate kits in the safezone."); return; }
+            saveKit(player, normalizeKitName(args[1]));
+            return;
+        }
+        if (args[0].equalsIgnoreCase("delete") && args.length == 2) {
+            if (!isInSafezone(player.getLocation())) { player.sendMessage("§cDelete kits in the safezone."); return; }
+            deleteKit(player, normalizeKitName(args[1]));
+            return;
+        }
+        if (args[0].equalsIgnoreCase("load") && args.length == 2) {
+            loadKit(player, normalizeKitName(args[1]));
+            return;
+        }
+        player.sendMessage("§eUsage: /kit [list|create <name>|load <name>|delete <name>]");
+    }
+
+    private String normalizeKitName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_-]{1,16}") ? name.toLowerCase(Locale.ROOT) : null;
+    }
+
+    private void listKits(Player player) {
+        try (PreparedStatement statement = database.prepareStatement("SELECT name FROM player_kits WHERE uuid = ? ORDER BY name")) {
+            statement.setString(1, player.getUniqueId().toString());
+            try (ResultSet result = statement.executeQuery()) {
+                List<String> names = new ArrayList<>();
+                while (result.next()) names.add(result.getString("name"));
+                player.sendMessage("§6§lYour kits §7(" + names.size() + "/" + MAX_KITS + ")");
+                player.sendMessage(names.isEmpty() ? "§7No saved kits. Use /kit create <name> in the safezone."
+                        : "§f" + String.join("§7, §f", names));
+            }
+        } catch (SQLException exception) {
+            player.sendMessage("§cCould not list kits.");
+            getLogger().warning("Kit list failed: " + exception.getMessage());
+        }
+    }
+
+    private void saveKit(Player player, String kitName) {
+        if (kitName == null) { player.sendMessage("§cInvalid kit name (1-16 letters, numbers, _ or -)."); return; }
+        try {
+            boolean exists;
+            try (PreparedStatement check = database.prepareStatement("SELECT 1 FROM player_kits WHERE uuid = ? AND name = ?")) {
+                check.setString(1, player.getUniqueId().toString());
+                check.setString(2, kitName);
+                try (ResultSet result = check.executeQuery()) { exists = result.next(); }
+            }
+            if (!exists) {
+                try (PreparedStatement count = database.prepareStatement("SELECT COUNT(*) FROM player_kits WHERE uuid = ?")) {
+                    count.setString(1, player.getUniqueId().toString());
+                    try (ResultSet result = count.executeQuery()) {
+                        if (result.next() && result.getInt(1) >= MAX_KITS) {
+                            player.sendMessage("§cYou already have the maximum of " + MAX_KITS + " kits.");
+                            return;
+                        }
+                    }
+                }
+            }
+            byte[] contents = serializeInventory(player.getInventory());
+            try (PreparedStatement statement = database.prepareStatement(
+                    "INSERT INTO player_kits(uuid, name, inventory) VALUES (?, ?, ?) ON CONFLICT(uuid, name) DO UPDATE SET inventory = excluded.inventory")) {
+                statement.setString(1, player.getUniqueId().toString());
+                statement.setString(2, kitName);
+                statement.setBytes(3, contents);
+                statement.executeUpdate();
+            }
+            player.sendMessage("§aSaved kit §f" + kitName + "§a. Use /kit load " + kitName + ".");
+        } catch (SQLException | IOException exception) {
+            player.sendMessage("§cCould not save kit.");
+            getLogger().warning("Kit save failed: " + exception.getMessage());
+        }
+    }
+
+    private void deleteKit(Player player, String kitName) {
+        if (kitName == null) { player.sendMessage("§cInvalid kit name."); return; }
+        try (PreparedStatement statement = database.prepareStatement("DELETE FROM player_kits WHERE uuid = ? AND name = ?")) {
+            statement.setString(1, player.getUniqueId().toString());
+            statement.setString(2, kitName);
+            if (statement.executeUpdate() == 0) player.sendMessage("§cYou do not have a kit named " + kitName + ".");
+            else player.sendMessage("§aDeleted kit §f" + kitName + "§a.");
+        } catch (SQLException exception) {
+            player.sendMessage("§cCould not delete kit.");
+            getLogger().warning("Kit delete failed: " + exception.getMessage());
+        }
+    }
+
+    private void loadKit(Player player, String kitName) {
+        if (kitName == null) { player.sendMessage("§cInvalid kit name."); return; }
+        try (PreparedStatement statement = database.prepareStatement("SELECT inventory FROM player_kits WHERE uuid = ? AND name = ?")) {
+            statement.setString(1, player.getUniqueId().toString());
+            statement.setString(2, kitName);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) { player.sendMessage("§cYou do not have a kit named " + kitName + "."); return; }
+                restoreInventory(player.getInventory(), deserializeInventory(result.getBytes("inventory")));
+                player.updateInventory();
+                player.sendMessage("§aLoaded kit §f" + kitName + "§a.");
+            }
+        } catch (SQLException | IOException | ClassNotFoundException | RuntimeException exception) {
+            player.sendMessage("§cCould not load kit.");
+            getLogger().warning("Kit load failed: " + exception.getMessage());
+        }
+    }
+
+    private byte[] serializeInventory(PlayerInventory inventory) throws IOException {
+        ItemStack[][] snapshot = { inventory.getStorageContents(), inventory.getArmorContents(),
+                new ItemStack[]{inventory.getItemInOffHand()} };
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (BukkitObjectOutputStream output = new BukkitObjectOutputStream(bytes)) { output.writeObject(snapshot); }
+        return bytes.toByteArray();
+    }
+
+    private ItemStack[][] deserializeInventory(byte[] bytes) throws IOException, ClassNotFoundException {
+        try (BukkitObjectInputStream input = new BukkitObjectInputStream(new ByteArrayInputStream(bytes))) {
+            return (ItemStack[][]) input.readObject();
+        }
+    }
+
+    private void restoreInventory(PlayerInventory inventory, ItemStack[][] snapshot) {
+        if (snapshot.length != 3) throw new IllegalArgumentException("Invalid kit data");
+        inventory.clear();
+        inventory.setStorageContents(snapshot[0]);
+        inventory.setArmorContents(snapshot[1]);
+        inventory.setItemInOffHand(snapshot[2].length == 0 ? null : snapshot[2][0]);
+    }
+
     private boolean isArenaWorld(World world) {
-        return arenaWorldName != null && !arenaWorldName.isBlank()
-                && world.getName().equals(arenaWorldName);
+        return arenaWorldName != null && !arenaWorldName.isBlank() && world.getName().equals(arenaWorldName);
     }
 
     private boolean isInSafezone(Location location) {
-        if (location == null || !isArenaWorld(location.getWorld())) {
-            return false;
-        }
-        int x = location.getBlockX();
-        int z = location.getBlockZ();
-        return Math.abs(x) <= SAFEZONE_RADIUS && Math.abs(z) <= SAFEZONE_RADIUS;
+        if (location == null || !isArenaWorld(location.getWorld())) return false;
+        return Math.abs(location.getBlockX()) <= SAFEZONE_RADIUS && Math.abs(location.getBlockZ()) <= SAFEZONE_RADIUS;
+    }
+
+    private Player getPlayerDamager(Entity damager) {
+        if (damager instanceof Player player) return player;
+        if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Player player) return player;
+        return null;
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onPlayerDamage(EntityDamageByEntityEvent event) {
+        Player attacker = getPlayerDamager(event.getDamager());
         if (event.getEntity() instanceof Player victim && isInSafezone(victim.getLocation())) {
             event.setCancelled(true);
             return;
         }
-        if (event.getDamager() instanceof Player attacker && isInSafezone(attacker.getLocation())) {
-            event.setCancelled(true);
+        if (attacker != null && isInSafezone(attacker.getLocation())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onPlayerDeath(PlayerDeathEvent event) {
+        Player victim = event.getEntity();
+        try {
+            ensurePlayer(victim.getUniqueId());
+            try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET deaths = deaths + 1 WHERE uuid = ?")) {
+                statement.setString(1, victim.getUniqueId().toString());
+                statement.executeUpdate();
+            }
+            Player killer = victim.getKiller();
+            if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())) {
+                ensurePlayer(killer.getUniqueId());
+                try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET kills = kills + 1 WHERE uuid = ?")) {
+                    statement.setString(1, killer.getUniqueId().toString());
+                    statement.executeUpdate();
+                }
+                int kills = getStat(killer.getUniqueId(), "kills");
+                KillTag unlocked = TAGS.stream().filter(tag -> tag.kills() == kills).findFirst().orElse(null);
+                if (unlocked != null && unlocked.kills() > 0)
+                    killer.sendMessage("§6§lTAG UNLOCKED! §eYou unlocked " + unlocked.color() + unlocked.displayName() + "§e!");
+                killer.sendMessage("§a+1 kill §7(Total: " + kills + ")");
+            }
+        } catch (SQLException exception) {
+            getLogger().warning("Could not record kill/death: " + exception.getMessage());
         }
     }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) { refreshPlayerListName(event.getPlayer()); }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
@@ -132,17 +472,13 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         Block clicked = event.getClickedBlock();
-        if (isInSafezone(event.getPlayer().getLocation())
-                || (clicked != null && isInSafezone(clicked.getLocation()))) {
+        if (isInSafezone(event.getPlayer().getLocation()) || (clicked != null && isInSafezone(clicked.getLocation())))
             event.setCancelled(true);
-        }
     }
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
-        if (!isArenaWorld(event.getPlayer().getWorld())) {
-            return;
-        }
+        if (!isArenaWorld(event.getPlayer().getWorld())) return;
         World world = event.getPlayer().getWorld();
         int spawnY = world.getHighestBlockYAt(0, 0) + 1;
         event.setRespawnLocation(new Location(world, 0.5, spawnY, 0.5));
