@@ -1,3 +1,10 @@
+## [0.12.0] - 2026-12-19
+
+### Added
+- Apply a configurable 10-second combat tag after successful arena PvP damage.
+- Prevent combat-tagged players from entering the safezone until their tag expires, with a brief remaining-time warning.
+- Clear combat tags when players die or disconnect.
+
 # Changelog
 
 ## [0.11.0] - 2026-12-19
