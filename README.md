@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.3.0
+## Current version: 0.4.0
 
 ### Implemented
 - `/ohxi info` displays the arena configuration.
@@ -16,9 +16,11 @@ A custom free-for-all PvP plugin for Paper 26.2.
 - `/stats [player]` displays kills, deaths, and the highest unlocked kill rank (online players only).
 - Eight cosmetic kill tags: Rookie, Fighter, Slayer, Elite, Veteran, Champion, Legend, and Godlike.
 - `/tag list`, `/tag use <name>`, and `/tag off` manage tags. Equipped tags appear in the player list.
-- `/kit create <name>` saves a player's inventory, armor, and offhand while in the safezone.
-- `/kit load <name>` equips a saved kit.
-- `/kit list` lists saved kits; `/kit delete <name>` deletes one (safezone only).
+- `/kit` opens the interactive kit manager GUI.
+- Enter the separate Kit Workshop from the GUI to build loadouts in Creative mode with infinite resources; blocks cannot be broken and PvP is disabled.
+- The Save Current Kit GUI button prompts for a name and saves the current inventory, armor, and offhand.
+- Return to Arena restores the inventory held before entering the workshop; saved kits appear as clickable GUI buttons.
+- `/kit list`, `/kit load <name>`, `/kit create <name>`, and `/kit delete <name>` remain available; create/delete require the workshop.
 - Maximum of 10 saved kits per player. Re-saving an existing name replaces it.
 - Player stats, selected tags, and kits persist across restarts.
 
