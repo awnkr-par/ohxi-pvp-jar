@@ -6,8 +6,8 @@ description: Custom free-for-all PvP server plugin.
 author: awnkr-par
 commands:
   ohxi:
-    description: OhxiPvP arena information and setup.
-    usage: /ohxi [info|setup]
+    description: OhxiPvP arena information, setup, and safezone controls.
+    usage: /ohxi [info|setup|unset]
     permission: ohxipvp.use
   stats:
     description: View persistent PvP kills, deaths, and kill rank.
@@ -26,5 +26,5 @@ permissions:
     description: Allows use of OhxiPvP player commands.
     default: true
   ohxipvp.admin:
-    description: Allows arena setup.
+    description: Allows arena setup and safezone controls.
     default: op
