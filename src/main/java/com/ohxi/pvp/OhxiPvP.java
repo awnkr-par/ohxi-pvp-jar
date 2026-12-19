@@ -129,6 +129,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             try (Statement statement = database.createStatement()) {
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_stats (uuid TEXT PRIMARY KEY, kills INTEGER NOT NULL DEFAULT 0, deaths INTEGER NOT NULL DEFAULT 0, selected_tag TEXT)");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_kits (uuid TEXT NOT NULL, name TEXT NOT NULL, inventory BLOB NOT NULL, PRIMARY KEY (uuid, name))");
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_tag_unlocks (uuid TEXT NOT NULL, tag_id TEXT NOT NULL, PRIMARY KEY (uuid, tag_id))");
             }
             return true;
         } catch (SQLException exception) {
@@ -181,7 +182,12 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     }
 
     private boolean isTagUnlocked(UUID uuid, KillTag tag) throws SQLException {
-        return getStat(uuid, "kills") >= tag.kills();
+        if (getStat(uuid, "kills") >= tag.kills()) return true;
+        try (PreparedStatement statement = database.prepareStatement("SELECT 1 FROM player_tag_unlocks WHERE uuid = ? AND tag_id = ?")) {
+            statement.setString(1, uuid.toString());
+            statement.setString(2, tag.id());
+            try (ResultSet result = statement.executeQuery()) { return result.next(); }
+        }
     }
 
     private void refreshPlayerListName(Player player) {
@@ -214,52 +220,54 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 return true;
             }
             case "tag" -> {
+                if (args.length > 0 && args[0].equalsIgnoreCase("grant")) { handleTagGrant(sender, args); return true; }
                 if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
                 handleTagCommand(player, args);
                 return true;
             }
+            case "ohxi" -> { handleOhxiCommand(sender, args); return true; }
             case "kit" -> {
                 if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
                 handleKitCommand(player, args);
                 return true;
             }
             case "arena" -> {
-                if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
-                World arena = arenaWorldName == null || arenaWorldName.isBlank()
-                    ? null : Bukkit.getWorld(arenaWorldName);
-                if (arena == null) {
-                    player.sendMessage("§cThe arena is not configured or its world is not loaded. Contact staff.");
-                    return true;
-                }
-                player.teleport(arena.getSpawnLocation());
-                player.sendMessage("§aTeleported to the arena spawn.");
+                if (!(sender instanceof Player player)) { sender.sendMessage("§cRun /arena in-game."); return true; }
+                World arena = getArenaWorld(true);
+                if (arena == null) { player.sendMessage("§cNo arena world is configured. An admin must run /ohxi setup first."); return true; }
+                if (player.teleport(arena.getSpawnLocation())) player.sendMessage("§aTeleported to the arena spawn in §f" + arena.getName() + "§a.");
+                else player.sendMessage("§cTeleport failed. Check the server console for errors.");
                 return true;
             }
-            case "unset" -> {
+            case "mapreset" -> {
                 if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
-                getConfig().set("safezone.enabled", false);
-                saveConfig();
-                sender.sendMessage("§aSafezone protection disabled. You can now build in the center.");
-                sender.sendMessage("§7World border and arena spawn were not changed. Run /ohxi setup to re-enable protection.");
+                int restored = resetArenaChanges();
+                if (restored < 0) sender.sendMessage("§cCannot reset: the configured arena world is not loaded.");
+                else if (restored == 0) sender.sendMessage("§eNo tracked arena block changes to reset.");
+                else sender.sendMessage("§aArena reset complete. Restored §f" + restored + " §ablocks.");
                 return true;
             }
-            default -> { }
+            case "unset" -> { disableSafezone(sender); return true; }
+            default -> { return true; }
         }
+    }
 
+    private void handleOhxiCommand(CommandSender sender, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("info")) {
+            String configuredWorld = arenaWorldName == null || arenaWorldName.isBlank() ? "not configured" : arenaWorldName;
             sender.sendMessage("§6§lOhxi PvP §7- §f" + getPluginMeta().getVersion());
-            sender.sendMessage("§7Arena: §f" + (arenaWorldName.isBlank() ? "not configured" : arenaWorldName));
+            sender.sendMessage("§7Arena: §f" + configuredWorld);
             sender.sendMessage("§7Arena size: §f100x100 blocks");
             sender.sendMessage("§7Safezone: §f5x5 blocks at the center §8(" + (isSafezoneEnabled() ? "§aenabled" : "§cdisabled") + "§8)");
             if (sender.hasPermission("ohxipvp.admin")) {
-                sender.sendMessage("§e/ohxi setup §7- configure this world and re-enable safezone protection");
-                sender.sendMessage("§e/ohxi unset §7- temporarily disable safezone protection for building");
+                sender.sendMessage("§e/ohxi setup §7- configure this world and re-enable protection");
+                sender.sendMessage("§e/ohxi unset §7- temporarily disable safezone protection");
             }
-            return true;
+            return;
         }
         if (args[0].equalsIgnoreCase("setup")) {
-            if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
-            if (!(sender instanceof Player player)) { sender.sendMessage("Run this in-game."); return true; }
+            if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return; }
+            if (!(sender instanceof Player player)) { sender.sendMessage("§cRun /ohxi setup in-game."); return; }
             World world = player.getWorld();
             arenaWorldName = world.getName();
             getConfig().set("arena.world", arenaWorldName);
@@ -274,18 +282,29 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             world.setSpawnLocation(new Location(world, 0.5, spawnY, 0.5));
             player.sendMessage("§aArena configured in §f" + world.getName() + "§a.");
             player.sendMessage("§7World border: §f100x100 §7| Safezone: §a5x5 enabled");
-            return true;
+            return;
         }
-        if (args[0].equalsIgnoreCase("unset")) {
-            if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
-            getConfig().set("safezone.enabled", false);
-            saveConfig();
-            sender.sendMessage("§aSafezone protection disabled. You can now place and break blocks and PvP in the center.");
-            sender.sendMessage("§7World border and arena spawn were not changed. Run /ohxi setup to re-enable protection.");
-            return true;
-        }
+        if (args[0].equalsIgnoreCase("unset")) { disableSafezone(sender); return; }
         sender.sendMessage("§eUsage: /ohxi [info|setup|unset]");
-        return true;
+    }
+
+    private void disableSafezone(CommandSender sender) {
+        if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return; }
+        getConfig().set("safezone.enabled", false);
+        saveConfig();
+        sender.sendMessage("§aSafezone protection disabled. You can now build in the center.");
+        sender.sendMessage("§7World border and arena spawn were not changed. Run /ohxi setup to re-enable protection.");
+    }
+
+    private World getArenaWorld(boolean loadIfNeeded) {
+        if (arenaWorldName == null || arenaWorldName.isBlank()) arenaWorldName = getConfig().getString("arena.world", "");
+        if (arenaWorldName == null || arenaWorldName.isBlank()) return null;
+        World world = Bukkit.getWorld(arenaWorldName);
+        if (world == null && loadIfNeeded) {
+            try { world = new WorldCreator(arenaWorldName).createWorld(); }
+            catch (RuntimeException exception) { getLogger().warning("Could not load arena world '" + arenaWorldName + "': " + exception.getMessage()); }
+        }
+        return world;
     }
 
     private void showStats(CommandSender sender, UUID uuid, String playerName) {
@@ -309,10 +328,11 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 String selected = getSelectedTag(player.getUniqueId());
                 player.sendMessage("§6§lYour tags §7(Kills: " + kills + ")");
                 for (KillTag tag : TAGS) {
-                    boolean unlocked = kills >= tag.kills();
+                    boolean unlocked = isTagUnlocked(player.getUniqueId(), tag);
                     String marker = tag.id().equals(selected) ? " §a[Equipped]" : "";
+                    String source = kills >= tag.kills() ? tag.kills() + " kills" : "admin grant";
                     player.sendMessage((unlocked ? "§a✓ " : "§c✗ ") + tag.color() + tag.displayName()
-                            + " §7- " + tag.kills() + " kills" + marker);
+                            + " §7- " + tag.kills() + " kills §8(" + (unlocked ? source : "locked") + ")" + marker);
                 }
                 player.sendMessage("§7Use /tag use <name> or /tag off.");
                 return;
@@ -342,6 +362,29 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         }
     }
 
+
+    private void handleTagGrant(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return; }
+        if (args.length != 3) { sender.sendMessage("§eUsage: /tag grant <online-player> <tag>"); return; }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        if (target == null) { sender.sendMessage("§cThat player must be online."); return; }
+        KillTag tag = getTag(args[2]);
+        if (tag == null) {
+            sender.sendMessage("§cUnknown tag. Valid tags: " + String.join(", ", TAGS.stream().map(KillTag::id).toList()));
+            return;
+        }
+        try (PreparedStatement statement = database.prepareStatement("INSERT OR IGNORE INTO player_tag_unlocks(uuid, tag_id) VALUES (?, ?)")) {
+            statement.setString(1, target.getUniqueId().toString());
+            statement.setString(2, tag.id());
+            statement.executeUpdate();
+            refreshPlayerListName(target);
+            sender.sendMessage("§aGranted " + tag.color() + tag.displayName() + " §ato §f" + target.getName() + "§a.");
+            target.sendMessage("§aAn admin unlocked " + tag.color() + tag.displayName() + " §afor you. Use /tag use " + tag.id() + ".");
+        } catch (SQLException exception) {
+            sender.sendMessage("§cCould not grant that tag.");
+            getLogger().warning("Admin tag grant failed: " + exception.getMessage());
+        }
+    }
 
     private boolean isInWorkshop(Player player) {
         return player.getWorld().getName().startsWith(WORKSHOP_WORLD_PREFIX);
@@ -767,17 +810,10 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         arenaOriginalBlocks.putIfAbsent(state.getLocation().clone(), state);
     }
 
-    private void resetArenaChanges() {
-        World arena = arenaWorldName == null || arenaWorldName.isBlank() ? null : Bukkit.getWorld(arenaWorldName);
-        if (arena == null) {
-            getLogger().warning("Skipped scheduled arena reset because the arena world is not loaded.");
-            return;
-        }
-        if (arenaOriginalBlocks.isEmpty()) {
-            getLogger().info("Scheduled arena reset completed; no changed blocks needed restoring.");
-            return;
-        }
-
+    private int resetArenaChanges() {
+        World arena = getArenaWorld(false);
+        if (arena == null) { getLogger().warning("Skipped arena reset because the configured arena world is not loaded."); return -1; }
+        if (arenaOriginalBlocks.isEmpty()) { getLogger().info("Arena reset completed; no changed blocks needed restoring."); return 0; }
         int restored = 0;
         for (BlockState original : new ArrayList<>(arenaOriginalBlocks.values())) {
             try {
@@ -788,7 +824,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         }
         arenaOriginalBlocks.clear();
         arena.getPlayers().forEach(player -> player.sendMessage("§aThe arena map has been reset."));
-        getLogger().info("Scheduled arena reset restored " + restored + " changed blocks.");
+        getLogger().info("Arena reset restored " + restored + " changed blocks.");
+        return restored;
     }
 
     private boolean isArenaWorld(World world) {
