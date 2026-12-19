@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0] - 2026-12-19
+
+### Security
+- Validate player-created kits before saving and again before equipping them.
+- Strip custom attribute modifiers, over-level or incompatible enchantments, and forbidden utility items.
+- Sanitize existing saved kits on first load and write the cleaned kit back to SQLite.
+- Validate inventory section sizes before restoring a saved kit.
+
+### Changed
+- Version bumped to 0.8.0.
+
+
 ## [0.7.0] - 2026-12-19
 
 ### Added
