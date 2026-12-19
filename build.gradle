@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.ohxi'
-version = '0.2.0'
+version = '0.3.0'
 
 repositories {
     mavenCentral()
@@ -36,7 +36,12 @@ processResources {
     }
 }
 
+// Include SQLite JDBC and its runtime dependencies in the distributable plugin JAR.
 jar {
     archiveBaseName = 'OhxiPvP'
     archiveVersion = project.version
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
 }
