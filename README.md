@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.5.0
+## Current version: 0.6.0
 
 ### Implemented
 - `/ohxi info` displays the arena configuration.
@@ -18,8 +18,8 @@ A custom free-for-all PvP plugin for Paper 26.2.
 - `/tag list`, `/tag use <name>`, and `/tag off` manage tags. Equipped tags appear in the player list.
 - `/kit` opens the interactive kit manager GUI.
 - Enter a private, temporary Kit Workshop from the GUI. Each player gets an isolated flat world, Creative inventory, and can freely place/break blocks and use crafting stations; PvP and mob spawning are disabled.
-- The Save Current Kit GUI button prompts for a name and saves the current inventory, armor, and offhand. Up to 10 kits are shown in the GUI.
-- Return to Arena restores the inventory held before entering the workshop and deletes that temporary world. Disconnecting also schedules cleanup; abandoned workshop worlds are removed on next startup.
+- The Save Current Kit GUI button prompts for a custom kit name (including spaces) and saves the current inventory, armor, and offhand. Up to 10 kits are shown in the GUI.
+- Return to Arena restores the inventory held before entering the workshop, teleports to the configured arena spawn, and deletes that temporary world. Disconnecting also schedules cleanup; abandoned workshop worlds are removed on next startup.
 - `/kit list`, `/kit load <name>`, `/kit create <name>`, and `/kit delete <name>` remain available; create/delete require the workshop.
 - Maximum of 10 saved kits per player. Re-saving an existing name replaces it.
 - Player stats, selected tags, and kits persist across restarts.
@@ -62,7 +62,7 @@ Requires JDK 25 and Gradle 9.1 or newer.
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.5.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.6.0.jar`.
 
 ## Planned next milestones
 - Timed arena restoration every 10 minutes.
@@ -72,5 +72,5 @@ The plugin JAR is generated at `build/libs/OhxiPvP-0.5.0.jar`.
 ## Data and safety notes
 - Player statistics and saved kits are stored in `plugins/OhxiPvP/players.db`.
 - Back up that database before replacing or removing the plugin.
-- Kit creation and deletion commands are restricted to the private Kit Workshop.
+- Kit creation and deletion commands are restricted to the private Kit Workshop. Kit names may contain spaces.
 - Loading a kit replaces the player's current inventory.
