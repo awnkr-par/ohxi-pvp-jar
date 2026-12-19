@@ -426,6 +426,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
+        if (!isArenaWorld(victim.getWorld())) return;
         try {
             ensurePlayer(victim.getUniqueId());
             try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET deaths = deaths + 1 WHERE uuid = ?")) {
