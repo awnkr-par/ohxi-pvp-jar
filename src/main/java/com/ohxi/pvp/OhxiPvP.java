@@ -8,6 +8,8 @@ import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
@@ -28,6 +30,7 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.io.BukkitObjectInputStream;
@@ -57,6 +60,12 @@ import java.util.UUID;
 public final class OhxiPvP extends JavaPlugin implements Listener {
     private static final double ARENA_SIZE = 100.0;
     private static final int MAX_KITS = 10;
+    private static final Set<String> FORBIDDEN_KIT_MATERIALS = Set.of(
+            "BEDROCK", "BARRIER", "COMMAND_BLOCK", "CHAIN_COMMAND_BLOCK",
+            "REPEATING_COMMAND_BLOCK", "COMMAND_BLOCK_MINECART", "STRUCTURE_BLOCK",
+            "STRUCTURE_VOID", "JIGSAW", "END_PORTAL_FRAME", "SPAWNER",
+            "DEBUG_STICK", "KNOWLEDGE_BOOK", "LIGHT"
+    );
     private static final List<KillTag> TAGS = List.of(
             new KillTag("rookie", "Rookie", 0, "§7"),
             new KillTag("fighter", "Fighter", 10, "§f"),
@@ -576,7 +585,13 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                     }
                 }
             }
-            byte[] contents = serializeInventory(player.getInventory());
+            ItemStack[][] snapshot = {
+                    player.getInventory().getStorageContents(),
+                    player.getInventory().getArmorContents(),
+                    new ItemStack[]{player.getInventory().getItemInOffHand()}
+            };
+            int sanitized = sanitizeKitSnapshot(snapshot);
+            byte[] contents = serializeSnapshot(snapshot);
             try (PreparedStatement statement = database.prepareStatement(
                     "INSERT INTO player_kits(uuid, name, inventory) VALUES (?, ?, ?) ON CONFLICT(uuid, name) DO UPDATE SET inventory = excluded.inventory")) {
                 statement.setString(1, player.getUniqueId().toString());
@@ -585,6 +600,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 statement.executeUpdate();
             }
             player.sendMessage("§aSaved kit §f" + kitName + "§a. Use /kit load " + kitName + ".");
+            if (sanitized > 0)
+                player.sendMessage("§eSecurity check: sanitized " + sanitized + " item(s) with forbidden items, enchantments, or attribute modifiers.");
         } catch (SQLException | IOException exception) {
             player.sendMessage("§cCould not save kit.");
             getLogger().warning("Kit save failed: " + exception.getMessage());
@@ -611,9 +628,22 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             statement.setString(2, kitName);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) { player.sendMessage("§cYou do not have a kit named " + kitName + "."); return; }
-                restoreInventory(player.getInventory(), deserializeInventory(result.getBytes("inventory")));
+                ItemStack[][] snapshot = deserializeInventory(result.getBytes("inventory"));
+                int sanitized = sanitizeKitSnapshot(snapshot);
+                restoreInventory(player.getInventory(), snapshot);
+                if (sanitized > 0) {
+                    try (PreparedStatement update = database.prepareStatement(
+                            "UPDATE player_kits SET inventory = ? WHERE uuid = ? AND name = ?")) {
+                        update.setBytes(1, serializeSnapshot(snapshot));
+                        update.setString(2, player.getUniqueId().toString());
+                        update.setString(3, kitName);
+                        update.executeUpdate();
+                    }
+                }
                 player.updateInventory();
                 player.sendMessage("§aLoaded kit §f" + kitName + "§a.");
+                if (sanitized > 0)
+                    player.sendMessage("§eSecurity check: removed or repaired " + sanitized + " unsafe item(s) from this saved kit.");
             }
         } catch (SQLException | IOException | ClassNotFoundException | RuntimeException exception) {
             player.sendMessage("§cCould not load kit.");
@@ -627,6 +657,67 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (BukkitObjectOutputStream output = new BukkitObjectOutputStream(bytes)) { output.writeObject(snapshot); }
         return bytes.toByteArray();
+    }
+
+    private byte[] serializeSnapshot(ItemStack[][] snapshot) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (BukkitObjectOutputStream output = new BukkitObjectOutputStream(bytes)) { output.writeObject(snapshot); }
+        return bytes.toByteArray();
+    }
+
+    // Kit data is untrusted: Creative hotbar imports and old database entries can contain
+    // unsafe materials, over-level/incompatible enchantments, or custom attribute modifiers.
+    private int sanitizeKitSnapshot(ItemStack[][] snapshot) {
+        if (snapshot == null || snapshot.length != 3 || snapshot[0] == null
+                || snapshot[1] == null || snapshot[2] == null
+                || snapshot[0].length != 36 || snapshot[1].length != 4 || snapshot[2].length != 1)
+            throw new IllegalArgumentException("Invalid kit inventory layout");
+
+        int sanitized = 0;
+        for (int section = 0; section < snapshot.length; section++) {
+            for (int slot = 0; slot < snapshot[section].length; slot++) {
+                ItemStack original = snapshot[section][slot];
+                if (original == null || original.getType().isAir()) continue;
+                ItemStack safe = sanitizeKitItem(original);
+                if (safe == null || !safe.equals(original)) sanitized++;
+                snapshot[section][slot] = safe;
+            }
+        }
+        return sanitized;
+    }
+
+    private ItemStack sanitizeKitItem(ItemStack original) {
+        Material material = original.getType();
+        String materialName = material.name();
+        if (!material.isItem() || FORBIDDEN_KIT_MATERIALS.contains(materialName)
+                || materialName.endsWith("_SPAWN_EGG")) return null;
+
+        ItemStack item = original.clone();
+        if (item.getAmount() > item.getMaxStackSize()) item.setAmount(item.getMaxStackSize());
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return item;
+
+        for (Map.Entry<Enchantment, Integer> entry : new HashMap<>(meta.getEnchants()).entrySet()) {
+            Enchantment enchantment = entry.getKey();
+            int level = entry.getValue();
+            if (level < 1 || level > enchantment.getMaxLevel() || !enchantment.canEnchantItem(item))
+                meta.removeEnchant(enchantment);
+        }
+
+        if (meta instanceof EnchantmentStorageMeta storageMeta) {
+            for (Map.Entry<Enchantment, Integer> entry : new HashMap<>(storageMeta.getStoredEnchants()).entrySet()) {
+                if (entry.getValue() < 1 || entry.getValue() > entry.getKey().getMaxLevel())
+                    storageMeta.removeStoredEnchant(entry.getKey());
+            }
+        }
+
+        if (meta.getAttributeModifiers() != null) {
+            for (Attribute attribute : new HashSet<>(meta.getAttributeModifiers().keySet()))
+                meta.removeAttributeModifier(attribute);
+        }
+
+        item.setItemMeta(meta);
+        return item;
     }
 
     private ItemStack[][] deserializeInventory(byte[] bytes) throws IOException, ClassNotFoundException {
