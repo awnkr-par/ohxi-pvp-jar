@@ -815,16 +815,26 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (arena == null) { getLogger().warning("Skipped arena reset because the configured arena world is not loaded."); return -1; }
         if (arenaOriginalBlocks.isEmpty()) { getLogger().info("Arena reset completed; no changed blocks needed restoring."); return 0; }
         int restored = 0;
+        int safezoneSkipped = 0;
         for (BlockState original : new ArrayList<>(arenaOriginalBlocks.values())) {
+            Location location = original.getLocation();
+            // The safezone is a permanent protected build area: never roll it back,
+            // even when protection is temporarily disabled with /unset.
+            if (isArenaWorld(location.getWorld())
+                    && Math.abs(location.getBlockX()) <= SAFEZONE_RADIUS
+                    && Math.abs(location.getBlockZ()) <= SAFEZONE_RADIUS) {
+                safezoneSkipped++;
+                continue;
+            }
             try {
                 if (original.update(true, false)) restored++;
             } catch (RuntimeException exception) {
-                getLogger().warning("Could not restore arena block at " + original.getLocation() + ": " + exception.getMessage());
+                getLogger().warning("Could not restore arena block at " + location + ": " + exception.getMessage());
             }
         }
         arenaOriginalBlocks.clear();
         arena.getPlayers().forEach(player -> player.sendMessage("§aThe arena map has been reset."));
-        getLogger().info("Arena reset restored " + restored + " changed blocks.");
+        getLogger().info("Arena reset restored " + restored + " changed blocks; skipped " + safezoneSkipped + " safezone blocks.");
         return restored;
     }
 
