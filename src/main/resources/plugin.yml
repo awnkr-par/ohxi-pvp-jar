@@ -21,6 +21,10 @@ commands:
     description: Open the kit GUI, build kits in Creative mode, and save, load, list, or delete them.
     usage: /kit
     permission: ohxipvp.use
+  arena:
+    description: Teleport to the arena spawn.
+    usage: /arena
+    permission: ohxipvp.use
 permissions:
   ohxipvp.use:
     description: Allows use of OhxiPvP player commands.
