@@ -55,7 +55,6 @@ import java.util.Locale;
 import java.util.UUID;
 
 public final class OhxiPvP extends JavaPlugin implements Listener {
-    private static final int SAFEZONE_RADIUS = 2;
     private static final double ARENA_SIZE = 100.0;
     private static final int MAX_KITS = 10;
     private static final List<KillTag> TAGS = List.of(
@@ -81,6 +80,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         saveDefaultConfig();
         cleanupAbandonedWorkshopWorlds();
         arenaWorldName = getConfig().getString("arena.world", "");
+        getConfig().addDefault("safezone.enabled", true);
+        getConfig().options().copyDefaults(true);
+        saveConfig();
         if (!openDatabase()) {
             getServer().getPluginManager().disablePlugin(this);
             return;
@@ -211,8 +213,11 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             sender.sendMessage("§6§lOhxi PvP §7- §f" + getPluginMeta().getVersion());
             sender.sendMessage("§7Arena: §f" + (arenaWorldName.isBlank() ? "not configured" : arenaWorldName));
             sender.sendMessage("§7Arena size: §f100x100 blocks");
-            sender.sendMessage("§7Safezone: §f5x5 blocks at the center");
-            if (sender.hasPermission("ohxipvp.admin")) sender.sendMessage("§e/ohxi setup §7- configure this world");
+            sender.sendMessage("§7Safezone: §f5x5 blocks at the center §8(" + (isSafezoneEnabled() ? "§aenabled" : "§cdisabled") + "§8)");
+            if (sender.hasPermission("ohxipvp.admin")) {
+                sender.sendMessage("§e/ohxi setup §7- configure this world and re-enable safezone protection");
+                sender.sendMessage("§e/ohxi unset §7- temporarily disable safezone protection for building");
+            }
             return true;
         }
         if (args[0].equalsIgnoreCase("setup")) {
@@ -223,6 +228,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             getConfig().set("arena.world", arenaWorldName);
             getConfig().set("arena.center-x", 0.5);
             getConfig().set("arena.center-z", 0.5);
+            getConfig().set("safezone.enabled", true);
             saveConfig();
             world.getWorldBorder().setCenter(0.5, 0.5);
             world.getWorldBorder().setSize(ARENA_SIZE);
@@ -230,10 +236,18 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             int spawnY = world.getHighestBlockYAt(0, 0) + 1;
             world.setSpawnLocation(new Location(world, 0.5, spawnY, 0.5));
             player.sendMessage("§aArena configured in §f" + world.getName() + "§a.");
-            player.sendMessage("§7World border: §f100x100 §7| Safezone: §f5x5");
+            player.sendMessage("§7World border: §f100x100 §7| Safezone: §a5x5 enabled");
             return true;
         }
-        sender.sendMessage("§eUsage: /ohxi [info|setup]");
+        if (args[0].equalsIgnoreCase("unset")) {
+            if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
+            getConfig().set("safezone.enabled", false);
+            saveConfig();
+            sender.sendMessage("§aSafezone protection disabled. You can now place and break blocks and PvP in the center.");
+            sender.sendMessage("§7World border and arena spawn were not changed. Run /ohxi setup to re-enable protection.");
+            return true;
+        }
+        sender.sendMessage("§eUsage: /ohxi [info|setup|unset]");
         return true;
     }
 
@@ -633,8 +647,12 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         return arenaWorldName != null && !arenaWorldName.isBlank() && world.getName().equals(arenaWorldName);
     }
 
+    private boolean isSafezoneEnabled() {
+        return getConfig().getBoolean("safezone.enabled", true);
+    }
+
     private boolean isInSafezone(Location location) {
-        if (location == null || !isArenaWorld(location.getWorld())) return false;
+        if (!isSafezoneEnabled() || location == null || !isArenaWorld(location.getWorld())) return false;
         return Math.abs(location.getBlockX()) <= SAFEZONE_RADIUS && Math.abs(location.getBlockZ()) <= SAFEZONE_RADIUS;
     }
 
