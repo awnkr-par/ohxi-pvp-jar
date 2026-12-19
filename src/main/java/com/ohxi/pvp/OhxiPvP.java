@@ -8,6 +8,7 @@ import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.command.Command;
@@ -84,6 +85,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private Connection database;
     private static final String WORKSHOP_WORLD_PREFIX = "ohxi-kitroom-";
     private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
+    private final Map<Location, BlockState> arenaOriginalBlocks = new HashMap<>();
     private final Set<UUID> awaitingKitName = new HashSet<>();
     private record KillTag(String id, String displayName, int kills, String color) { }
 
@@ -93,6 +95,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         cleanupAbandonedWorkshopWorlds();
         arenaWorldName = getConfig().getString("arena.world", "");
         getConfig().addDefault("safezone.enabled", true);
+        getConfig().addDefault("arena-reset.interval-seconds", 600);
         getConfig().options().copyDefaults(true);
         saveConfig();
         if (!openDatabase()) {
@@ -100,6 +103,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
+        long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
+        Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
         for (Player player : Bukkit.getOnlinePlayers()) refreshPlayerListName(player);
         getLogger().info("OhxiPvP " + getPluginMeta().getVersion() + " enabled.");
         if (arenaWorldName.isBlank()) getLogger().info("Run /ohxi setup in the arena world.");
@@ -757,6 +762,35 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         inventory.setItemInOffHand(snapshot[2].length == 0 ? null : snapshot[2][0]);
     }
 
+    private void rememberOriginalBlock(BlockState state) {
+        if (state == null || !isArenaWorld(state.getWorld())) return;
+        arenaOriginalBlocks.putIfAbsent(state.getLocation().clone(), state);
+    }
+
+    private void resetArenaChanges() {
+        World arena = arenaWorldName == null || arenaWorldName.isBlank() ? null : Bukkit.getWorld(arenaWorldName);
+        if (arena == null) {
+            getLogger().warning("Skipped scheduled arena reset because the arena world is not loaded.");
+            return;
+        }
+        if (arenaOriginalBlocks.isEmpty()) {
+            getLogger().info("Scheduled arena reset completed; no changed blocks needed restoring.");
+            return;
+        }
+
+        int restored = 0;
+        for (BlockState original : new ArrayList<>(arenaOriginalBlocks.values())) {
+            try {
+                if (original.update(true, false)) restored++;
+            } catch (RuntimeException exception) {
+                getLogger().warning("Could not restore arena block at " + original.getLocation() + ": " + exception.getMessage());
+            }
+        }
+        arenaOriginalBlocks.clear();
+        arena.getPlayers().forEach(player -> player.sendMessage("§aThe arena map has been reset."));
+        getLogger().info("Scheduled arena reset restored " + restored + " changed blocks.");
+    }
+
     private boolean isArenaWorld(World world) {
         return arenaWorldName != null && !arenaWorldName.isBlank() && world.getName().equals(arenaWorldName);
     }
@@ -821,14 +855,16 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
-        if (!isSafezoneEnabled() || !isArenaWorld(event.getLocation().getWorld())) return;
-        event.blockList().removeIf(block -> isInSafezone(block.getLocation()));
+        if (!isArenaWorld(event.getLocation().getWorld())) return;
+        if (isSafezoneEnabled()) event.blockList().removeIf(block -> isInSafezone(block.getLocation()));
+        for (Block block : event.blockList()) rememberOriginalBlock(block.getState());
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
-        if (!isSafezoneEnabled() || !isArenaWorld(event.getBlock().getWorld())) return;
-        event.blockList().removeIf(block -> isInSafezone(block.getLocation()));
+        if (!isArenaWorld(event.getBlock().getWorld())) return;
+        if (isSafezoneEnabled()) event.blockList().removeIf(block -> isInSafezone(block.getLocation()));
+        for (Block block : event.blockList()) rememberOriginalBlock(block.getState());
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -837,7 +873,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (isInSafezone(event.getBlock().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cYou cannot break blocks in the safezone.");
+            return;
         }
+        rememberOriginalBlock(event.getBlock().getState());
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -846,7 +884,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (isInSafezone(event.getBlock().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cYou cannot place blocks in the safezone.");
+            return;
         }
+        rememberOriginalBlock(event.getBlockReplacedState());
     }
 
     @EventHandler(ignoreCancelled = true)
