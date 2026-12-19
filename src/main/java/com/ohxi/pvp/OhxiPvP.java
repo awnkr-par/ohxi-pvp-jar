@@ -2,6 +2,10 @@ package com.ohxi.pvp;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.WorldCreator;
+import org.bukkit.WorldType;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
@@ -17,8 +21,13 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.io.BukkitObjectInputStream;
@@ -35,6 +44,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -56,6 +70,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     private String arenaWorldName;
     private Connection database;
+    private static final String WORKSHOP_WORLD = "ohxi-kitroom";
+    private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
+    private final Set<UUID> awaitingKitName = new HashSet<>();
     private record KillTag(String id, String displayName, int kills, String color) { }
 
     @Override
@@ -272,15 +289,164 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         }
     }
 
+
+    private boolean isInWorkshop(Player player) {
+        return player.getWorld().getName().equals(WORKSHOP_WORLD);
+    }
+
+    private ItemStack menuItem(Material material, String name, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        if (lore.length > 0) meta.setLore(List.of(lore));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void openKitMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, "§8Ohxi Kit Manager");
+        if (isInWorkshop(player)) {
+            menu.setItem(11, menuItem(Material.EMERALD, "§aSave Current Kit", "§7Save your current inventory", "§7as a named kit."));
+            menu.setItem(15, menuItem(Material.ENDER_PEARL, "§cReturn to Arena", "§7Restore your previous inventory."));
+        } else {
+            menu.setItem(11, menuItem(Material.CRAFTING_TABLE, "§aEnter Kit Workshop", "§7Creative mode and infinite items", "§7for building your loadout."));
+            menu.setItem(15, menuItem(Material.BOOK, "§bYour Saved Kits", "§7Click a kit below to equip it."));
+        }
+        try (PreparedStatement statement = database.prepareStatement("SELECT name FROM player_kits WHERE uuid = ? ORDER BY name")) {
+            statement.setString(1, player.getUniqueId().toString());
+            try (ResultSet result = statement.executeQuery()) {
+                int slot = 18;
+                while (result.next() && slot < 27) {
+                    String kitName = result.getString("name");
+                    menu.setItem(slot++, menuItem(Material.CHEST, "§bKit: " + kitName, "§7Click to load this kit."));
+                }
+            }
+        } catch (SQLException exception) {
+            getLogger().warning("Could not populate kit menu: " + exception.getMessage());
+        }
+        player.openInventory(menu);
+    }
+
+    private void enterWorkshop(Player player) {
+        World world = Bukkit.getWorld(WORKSHOP_WORLD);
+        if (world == null) {
+            WorldCreator creator = new WorldCreator(WORKSHOP_WORLD);
+            creator.type(WorldType.FLAT);
+            creator.generateStructures(false);
+            world = creator.createWorld();
+        }
+        if (world == null) {
+            player.sendMessage("§cCould not create the Kit Workshop world.");
+            return;
+        }
+        world.setPVP(false);
+        world.setDifficulty(org.bukkit.Difficulty.PEACEFUL);
+        world.setSpawnFlags(false, false);
+        world.getWorldBorder().setCenter(0, 0);
+        world.getWorldBorder().setSize(64);
+        int y = world.getHighestBlockYAt(0, 0) + 1;
+        world.setSpawnLocation(0, y, 0);
+        try {
+            workshopBackups.putIfAbsent(player.getUniqueId(), serializeInventory(player.getInventory()));
+        } catch (IOException exception) {
+            player.sendMessage("§cCould not safely store your current inventory.");
+            getLogger().warning("Workshop backup failed: " + exception.getMessage());
+            return;
+        }
+        player.closeInventory();
+        player.getInventory().clear();
+        player.setGameMode(GameMode.CREATIVE);
+        player.teleport(new Location(world, 0.5, y, 0.5));
+        player.sendMessage("§aWelcome to the Kit Workshop!");
+        player.sendMessage("§7Build your loadout, then use §f/kit §7and click §aSave Current Kit§7.");
+        player.sendMessage("§7You can place blocks, but cannot break blocks here.");
+    }
+
+    private void leaveWorkshop(Player player) {
+        if (!isInWorkshop(player)) return;
+        player.closeInventory();
+        player.getInventory().clear();
+        byte[] backup = workshopBackups.remove(player.getUniqueId());
+        if (backup != null) {
+            try {
+                restoreInventory(player.getInventory(), deserializeInventory(backup));
+            } catch (IOException | ClassNotFoundException | RuntimeException exception) {
+                player.sendMessage("§cYour previous inventory could not be restored. Contact staff.");
+                getLogger().severe("Workshop restore failed for " + player.getName() + ": " + exception.getMessage());
+            }
+        }
+        player.setGameMode(GameMode.SURVIVAL);
+        World arena = arenaWorldName == null ? null : Bukkit.getWorld(arenaWorldName);
+        if (arena != null) {
+            int y = arena.getHighestBlockYAt(0, 0) + 1;
+            player.teleport(new Location(arena, 0.5, y, 0.5));
+        }
+        player.sendMessage("§aReturned to the arena.");
+    }
+
+    @EventHandler
+    public void onKitMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !"§8Ohxi Kit Manager".equals(event.getView().getTitle())) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
+        ItemStack clicked = event.getCurrentItem();
+        if (clicked == null || !clicked.hasItemMeta() || !clicked.getItemMeta().hasDisplayName()) return;
+        String name = clicked.getItemMeta().getDisplayName();
+        if (name.equals("§aEnter Kit Workshop")) {
+            enterWorkshop(player);
+        } else if (name.equals("§aSave Current Kit")) {
+            if (!isInWorkshop(player)) return;
+            player.closeInventory();
+            awaitingKitName.add(player.getUniqueId());
+            player.sendMessage("§eType a kit name in chat (1-16 letters, numbers, _ or -). Type §fcancel §eto stop.");
+        } else if (name.equals("§cReturn to Arena")) {
+            leaveWorkshop(player);
+        } else if (name.startsWith("§bKit: ")) {
+            loadKit(player, normalizeKitName(name.substring("§bKit: ".length())));
+            player.closeInventory();
+        }
+    }
+
+    @EventHandler
+    public void onKitNameChat(AsyncPlayerChatEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (!awaitingKitName.remove(uuid)) return;
+        event.setCancelled(true);
+        String typed = event.getMessage().trim();
+        Bukkit.getScheduler().runTask(this, () -> {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) return;
+            if (typed.equalsIgnoreCase("cancel")) player.sendMessage("§7Kit save cancelled.");
+            else if (!isInWorkshop(player)) player.sendMessage("§cYou left the Kit Workshop; no kit was saved.");
+            else saveKit(player, normalizeKitName(typed));
+        });
+    }
+
+    @EventHandler
+    public void onWorkshopQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        awaitingKitName.remove(player.getUniqueId());
+        if (!isInWorkshop(player)) return;
+        byte[] backup = workshopBackups.remove(player.getUniqueId());
+        if (backup == null) return;
+        try {
+            restoreInventory(player.getInventory(), deserializeInventory(backup));
+            player.setGameMode(GameMode.SURVIVAL);
+        } catch (IOException | ClassNotFoundException | RuntimeException exception) {
+            getLogger().severe("Could not restore workshop inventory for " + player.getName() + ": " + exception.getMessage());
+        }
+    }
+
     private void handleKitCommand(Player player, String[] args) {
-        if (args.length == 0 || args[0].equalsIgnoreCase("list")) { listKits(player); return; }
+        if (args.length == 0) { openKitMenu(player); return; }
+        if (args[0].equalsIgnoreCase("list")) { listKits(player); return; }
         if (args[0].equalsIgnoreCase("create") && args.length == 2) {
-            if (!isInSafezone(player.getLocation())) { player.sendMessage("§cCreate kits in the safezone."); return; }
+            if (!isInWorkshop(player)) { player.sendMessage("§cUse /kit and enter the Kit Workshop first."); return; }
             saveKit(player, normalizeKitName(args[1]));
             return;
         }
         if (args[0].equalsIgnoreCase("delete") && args.length == 2) {
-            if (!isInSafezone(player.getLocation())) { player.sendMessage("§cDelete kits in the safezone."); return; }
+            if (!isInWorkshop(player)) { player.sendMessage("§cDelete kits in the Kit Workshop."); return; }
             deleteKit(player, normalizeKitName(args[1]));
             return;
         }
@@ -416,6 +582,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onPlayerDamage(EntityDamageByEntityEvent event) {
         Player attacker = getPlayerDamager(event.getDamager());
+        if (event.getEntity() instanceof Player workshopVictim && isInWorkshop(workshopVictim)) { event.setCancelled(true); return; }
+        if (attacker != null && isInWorkshop(attacker)) { event.setCancelled(true); return; }
         if (event.getEntity() instanceof Player victim && isInSafezone(victim.getLocation())) {
             event.setCancelled(true);
             return;
@@ -456,6 +624,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
+        if (isInWorkshop(event.getPlayer())) { event.setCancelled(true); event.getPlayer().sendMessage("§cYou cannot break blocks in the Kit Workshop."); return; }
         if (isInSafezone(event.getBlock().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cYou cannot break blocks in the safezone.");
@@ -464,6 +633,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        if (isInWorkshop(event.getPlayer())) return;
         if (isInSafezone(event.getBlock().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cYou cannot place blocks in the safezone.");
@@ -473,6 +643,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         Block clicked = event.getClickedBlock();
+        if (isInWorkshop(event.getPlayer())) return;
         if (isInSafezone(event.getPlayer().getLocation()) || (clicked != null && isInSafezone(clicked.getLocation())))
             event.setCancelled(true);
     }
