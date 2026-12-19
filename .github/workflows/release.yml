@@ -1,5 +1,5 @@
 name: Publish OhxiPvP Release
-# v0.13.0 release trigger (publish)
+# v0.13.0 release trigger (publish) (publish)
 # Build and publish v0.13.0 after the 7x7 safezone expansion.
 
 on:
