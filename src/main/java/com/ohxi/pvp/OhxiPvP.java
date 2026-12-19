@@ -109,6 +109,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
+        World configuredArena = getArenaWorld(true);
+        if (configuredArena != null) configuredArena.setSpawnLocation(getArenaSpawn(configuredArena));
         for (Player player : Bukkit.getOnlinePlayers()) refreshPlayerListName(player);
         getLogger().info("OhxiPvP " + getPluginMeta().getVersion() + " enabled.");
         if (arenaWorldName.isBlank()) getLogger().info("Run /ohxi setup in the arena world.");
@@ -945,7 +947,23 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onPlayerJoin(PlayerJoinEvent event) { refreshPlayerListName(event.getPlayer()); }
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        refreshPlayerListName(player);
+        // Run one tick later so other join handlers cannot leave the player at an old location.
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (!player.isOnline()) return;
+            World arena = getArenaWorld(true);
+            if (arena == null) {
+                getLogger().warning("Could not send joining player to arena spawn: no arena world is configured.");
+                return;
+            }
+            Location spawn = getArenaSpawn(arena);
+            arena.setSpawnLocation(spawn);
+            if (!player.teleport(spawn))
+                getLogger().warning("Could not teleport joining player " + player.getName() + " to arena spawn.");
+        });
+    }
 
     @EventHandler(ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
@@ -991,11 +1009,17 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             event.setCancelled(true);
     }
 
+    private Location getArenaSpawn(World world) {
+        int spawnY = Math.max(world.getMinHeight(), world.getHighestBlockYAt(0, 0) + 1);
+        return new Location(world, 0.5, spawnY, 0.5);
+    }
+
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         if (!isArenaWorld(event.getPlayer().getWorld())) return;
         World world = event.getPlayer().getWorld();
-        int spawnY = world.getHighestBlockYAt(0, 0) + 1;
-        event.setRespawnLocation(new Location(world, 0.5, spawnY, 0.5));
+        Location spawn = getArenaSpawn(world);
+        world.setSpawnLocation(spawn);
+        event.setRespawnLocation(spawn);
     }
 }
