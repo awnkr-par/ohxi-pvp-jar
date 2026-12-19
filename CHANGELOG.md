@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0] - 2026-12-19
+
+### Added
+- Each player receives a separate temporary Kit Workshop world.
+- Players can freely place and break blocks and use the full Creative inventory, including crafting and workstation blocks.
+- Private workshop worlds are deleted when players return to the arena or disconnect.
+- Abandoned temporary workshop worlds are cleaned up on server startup.
+- Kit GUI now has enough slots to display all 10 saved kits.
+
+### Changed
+- Workshop entry, exit, and cleanup are isolated per player; one player's building cannot affect another player's workshop.
+- Workshop worlds are temporary and reset after each visit; saved kits remain in SQLite.
+- Version bumped to 0.5.0.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
