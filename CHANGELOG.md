@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0] - 2026-12-19
+
+### Added
+- Add /arena for players to teleport to the configured arena world's spawn.
+- Register /arena with the default player command permission.
+
 ## [0.7.0] - 2026-12-19
 
 ### Security
