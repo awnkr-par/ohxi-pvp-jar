@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0] - 2026-12-19
+
+### Changed
+- Kit names entered in the save prompt now preserve capitalization and may contain spaces (up to 24 characters).
+- Kit create, load, and delete commands accept names containing spaces.
+- Return to Arena teleports players to the configured arena world's actual spawn location rather than hardcoded coordinates.
+- Confirmed private workshops use the flat world generator (superflat).
+- Version bumped to 0.6.0.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
