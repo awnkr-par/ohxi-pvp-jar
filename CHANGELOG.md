@@ -4,6 +4,7 @@
 
 ### Added
 - Add /arena for players to teleport to the configured arena world's spawn.
+- Add `/unset` as a standalone admin command; `/ohxi unset` remains supported.
 - Prevent TNT and other entity/block explosions from destroying blocks in the protected safezone.
 - Register /arena with the default player command permission.
 
