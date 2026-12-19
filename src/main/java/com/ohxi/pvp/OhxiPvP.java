@@ -42,6 +42,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Comparator;
@@ -70,7 +72,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     private String arenaWorldName;
     private Connection database;
-    private static final String WORKSHOP_WORLD = "ohxi-kitroom";
+    private static final String WORKSHOP_WORLD_PREFIX = "ohxi-kitroom-";
     private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
     private final Set<UUID> awaitingKitName = new HashSet<>();
     private record KillTag(String id, String displayName, int kills, String color) { }
@@ -78,6 +80,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        cleanupAbandonedWorkshopWorlds();
         arenaWorldName = getConfig().getString("arena.world", "");
         if (!openDatabase()) {
             getServer().getPluginManager().disablePlugin(this);
@@ -291,7 +294,55 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
 
     private boolean isInWorkshop(Player player) {
-        return player.getWorld().getName().equals(WORKSHOP_WORLD);
+        return player.getWorld().getName().startsWith(WORKSHOP_WORLD_PREFIX);
+    }
+
+    private String workshopWorldName(UUID playerId) {
+        return WORKSHOP_WORLD_PREFIX + playerId.toString().replace("-", "");
+    }
+
+    private void deleteWorkshopWorld(String worldName) {
+        World world = Bukkit.getWorld(worldName);
+        if (world != null && !Bukkit.unloadWorld(world, false)) {
+            getLogger().warning("Could not unload temporary kit workshop " + worldName + "; it will be cleaned up on next startup.");
+            return;
+        }
+        Path folder = Bukkit.getWorldContainer().toPath().resolve(worldName);
+        if (!Files.exists(folder)) return;
+        try (var paths = Files.walk(folder)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try { Files.deleteIfExists(path); }
+                catch (IOException exception) {
+                    throw new java.io.UncheckedIOException(exception);
+                }
+            });
+        } catch (IOException | java.io.UncheckedIOException exception) {
+            getLogger().warning("Could not delete temporary kit workshop " + worldName + ": " + exception.getMessage());
+        }
+    }
+
+    private void cleanupAbandonedWorkshopWorlds() {
+        Path container = Bukkit.getWorldContainer().toPath();
+        if (!Files.isDirectory(container)) return;
+        try (var entries = Files.list(container)) {
+            entries.filter(Files::isDirectory)
+                    .filter(path -> path.getFileName().toString().startsWith(WORKSHOP_WORLD_PREFIX))
+                    .forEach(path -> {
+                        String name = path.getFileName().toString();
+                        if (Bukkit.getWorld(name) == null) {
+                            try (var files = Files.walk(path)) {
+                                files.sorted(Comparator.reverseOrder()).forEach(file -> {
+                                    try { Files.deleteIfExists(file); }
+                                    catch (IOException exception) { throw new java.io.UncheckedIOException(exception); }
+                                });
+                            } catch (IOException | java.io.UncheckedIOException exception) {
+                                getLogger().warning("Could not clean abandoned workshop " + name + ": " + exception.getMessage());
+                            }
+                        }
+                    });
+        } catch (IOException exception) {
+            getLogger().warning("Could not scan for abandoned kit workshops: " + exception.getMessage());
+        }
     }
 
     private ItemStack menuItem(Material material, String name, String... lore) {
@@ -328,9 +379,14 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     }
 
     private void enterWorkshop(Player player) {
-        World world = Bukkit.getWorld(WORKSHOP_WORLD);
+        if (isInWorkshop(player)) {
+            player.sendMessage("§eYou are already in your private Kit Workshop.");
+            return;
+        }
+        String worldName = workshopWorldName(player.getUniqueId());
+        World world = Bukkit.getWorld(worldName);
         if (world == null) {
-            WorldCreator creator = new WorldCreator(WORKSHOP_WORLD);
+            WorldCreator creator = new WorldCreator(worldName);
             creator.type(WorldType.FLAT);
             creator.generateStructures(false);
             world = creator.createWorld();
@@ -342,6 +398,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         world.setPVP(false);
         world.setDifficulty(org.bukkit.Difficulty.PEACEFUL);
         world.setSpawnFlags(false, false);
+        world.setGameRule(org.bukkit.GameRule.DO_MOB_SPAWNING, false);
+        world.setGameRule(org.bukkit.GameRule.KEEP_INVENTORY, true);
         world.getWorldBorder().setCenter(0, 0);
         world.getWorldBorder().setSize(64);
         int y = world.getHighestBlockYAt(0, 0) + 1;
@@ -357,9 +415,10 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         player.getInventory().clear();
         player.setGameMode(GameMode.CREATIVE);
         player.teleport(new Location(world, 0.5, y, 0.5));
-        player.sendMessage("§aWelcome to the Kit Workshop!");
-        player.sendMessage("§7Build your loadout, then use §f/kit §7and click §aSave Current Kit§7.");
-        player.sendMessage("§7You can place blocks, but cannot break blocks here.");
+        player.sendMessage("§aWelcome to your private Kit Workshop!");
+        player.sendMessage("§7Use Creative inventory for blocks, crafting stations, and items.");
+        player.sendMessage("§7You can place and break blocks freely in this temporary world.");
+        player.sendMessage("§7Save your loadout with §f/kit §7→ §aSave Current Kit§7.");
     }
 
     private void leaveWorkshop(Player player) {
@@ -381,7 +440,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             int y = arena.getHighestBlockYAt(0, 0) + 1;
             player.teleport(new Location(arena, 0.5, y, 0.5));
         }
-        player.sendMessage("§aReturned to the arena.");
+        String temporaryWorld = workshopWorldName(player.getUniqueId());
+        Bukkit.getScheduler().runTask(this, () -> deleteWorkshopWorld(temporaryWorld));
+        player.sendMessage("§aReturned to the arena. Your private workshop has been reset.");
     }
 
     @EventHandler
@@ -428,13 +489,16 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         awaitingKitName.remove(player.getUniqueId());
         if (!isInWorkshop(player)) return;
         byte[] backup = workshopBackups.remove(player.getUniqueId());
-        if (backup == null) return;
-        try {
-            restoreInventory(player.getInventory(), deserializeInventory(backup));
-            player.setGameMode(GameMode.SURVIVAL);
-        } catch (IOException | ClassNotFoundException | RuntimeException exception) {
-            getLogger().severe("Could not restore workshop inventory for " + player.getName() + ": " + exception.getMessage());
+        if (backup != null) {
+            try {
+                restoreInventory(player.getInventory(), deserializeInventory(backup));
+                player.setGameMode(GameMode.SURVIVAL);
+            } catch (IOException | ClassNotFoundException | RuntimeException exception) {
+                getLogger().severe("Could not restore workshop inventory for " + player.getName() + ": " + exception.getMessage());
+            }
         }
+        String temporaryWorld = workshopWorldName(player.getUniqueId());
+        Bukkit.getScheduler().runTask(this, () -> deleteWorkshopWorld(temporaryWorld));
     }
 
     private void handleKitCommand(Player player, String[] args) {
@@ -624,7 +688,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        if (isInWorkshop(event.getPlayer())) { event.setCancelled(true); event.getPlayer().sendMessage("§cYou cannot break blocks in the Kit Workshop."); return; }
+        if (isInWorkshop(event.getPlayer())) return;
         if (isInSafezone(event.getBlock().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cYou cannot break blocks in the safezone.");
