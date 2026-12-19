@@ -1,4 +1,5 @@
 name: Publish OhxiPvP Release
+# v0.10.0 release trigger
 
 on:
   push:
