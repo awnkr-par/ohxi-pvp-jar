@@ -59,6 +59,7 @@ import java.util.UUID;
 
 public final class OhxiPvP extends JavaPlugin implements Listener {
     private static final double ARENA_SIZE = 100.0;
+    private static final int SAFEZONE_RADIUS = 2;
     private static final int MAX_KITS = 10;
     private static final Set<String> FORBIDDEN_KIT_MATERIALS = Set.of(
             "BEDROCK", "BARRIER", "COMMAND_BLOCK", "CHAIN_COMMAND_BLOCK",
