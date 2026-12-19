@@ -5,5 +5,6 @@ arena:
   center-x: 0.5
   center-z: 0.5
 
+# The Kit Workshop world (ohxi-kitroom) is generated automatically when entered.
 # The arena is a 100x100 world-border area.
 # The protected safezone is a 5x5 block square centered on block (0, 0).
