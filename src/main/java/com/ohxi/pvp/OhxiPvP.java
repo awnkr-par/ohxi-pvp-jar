@@ -216,6 +216,18 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 handleKitCommand(player, args);
                 return true;
             }
+            case "arena" -> {
+                if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+                World arena = arenaWorldName == null || arenaWorldName.isBlank()
+                    ? null : Bukkit.getWorld(arenaWorldName);
+                if (arena == null) {
+                    player.sendMessage("§cThe arena is not configured or its world is not loaded. Contact staff.");
+                    return true;
+                }
+                player.teleport(arena.getSpawnLocation());
+                player.sendMessage("§aTeleported to the arena spawn.");
+                return true;
+            }
             default -> { }
         }
 
