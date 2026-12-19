@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.6.0
+## Current version: 0.8.0
 
 ### Implemented
 - `/ohxi info` displays the arena configuration.
@@ -19,6 +19,7 @@ A custom free-for-all PvP plugin for Paper 26.2.
 - `/kit` opens the interactive kit manager GUI.
 - Enter a private, temporary Kit Workshop from the GUI. Each player gets an isolated flat world, Creative inventory, and can freely place/break blocks and use crafting stations; PvP and mob spawning are disabled.
 - The Save Current Kit GUI button prompts for a custom kit name (including spaces) and saves the current inventory, armor, and offhand. Up to 10 kits are shown in the GUI.
+- Kit contents are validated on save and load: unsafe utility items, incompatible/over-level enchantments, and custom attribute modifiers are removed. Older saved kits are cleaned when loaded.
 - Return to Arena restores the inventory held before entering the workshop, teleports to the configured arena spawn, and deletes that temporary world. Disconnecting also schedules cleanup; abandoned workshop worlds are removed on next startup.
 - `/kit list`, `/kit load <name>`, `/kit create <name>`, and `/kit delete <name>` remain available; create/delete require the workshop.
 - Maximum of 10 saved kits per player. Re-saving an existing name replaces it.
@@ -62,7 +63,7 @@ Requires JDK 25 and Gradle 9.1 or newer.
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.6.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.8.0.jar`.
 
 ## Planned next milestones
 - Timed arena restoration every 10 minutes.
