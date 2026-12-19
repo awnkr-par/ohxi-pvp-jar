@@ -1,5 +1,6 @@
 name: Publish OhxiPvP Release
 # v0.11.0 release trigger
+# Build and publish v0.11.0 after the safezone reset fix.
 
 on:
   push:
