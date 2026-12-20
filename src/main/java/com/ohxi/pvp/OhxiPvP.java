@@ -63,7 +63,7 @@ import java.util.UUID;
 
 public final class OhxiPvP extends JavaPlugin implements Listener {
     private static final double ARENA_SIZE = 100.0;
-    private static final int SAFEZONE_RADIUS = 3;
+    private static final int SAFEZONE_RADIUS = 7;
     private static final int MAX_KITS = 10;
     private static final Set<String> FORBIDDEN_KIT_MATERIALS = Set.of(
             "BEDROCK", "BARRIER", "COMMAND_BLOCK", "CHAIN_COMMAND_BLOCK",
@@ -264,7 +264,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             sender.sendMessage("§6§lOhxi PvP §7- §f" + getPluginMeta().getVersion());
             sender.sendMessage("§7Arena: §f" + configuredWorld);
             sender.sendMessage("§7Arena size: §f100x100 blocks");
-            sender.sendMessage("§7Safezone: §f7x7 blocks at the center §8(" + (isSafezoneEnabled() ? "§aenabled" : "§cdisabled") + "§8)");
+            sender.sendMessage("§7Safezone: §f15x15 blocks (7 blocks from center in each direction) §8(" + (isSafezoneEnabled() ? "§aenabled" : "§cdisabled") + "§8)");
             if (sender.hasPermission("ohxipvp.admin")) {
                 sender.sendMessage("§e/ohxi setup §7- configure this world and re-enable protection");
                 sender.sendMessage("§e/ohxi unset §7- temporarily disable safezone protection");
@@ -287,7 +287,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             int spawnY = world.getHighestBlockYAt(0, 0) + 1;
             world.setSpawnLocation(new Location(world, 0.5, spawnY, 0.5));
             player.sendMessage("§aArena configured in §f" + world.getName() + "§a.");
-            player.sendMessage("§7World border: §f100x100 §7| Safezone: §a7x7 enabled");
+            player.sendMessage("§7World border: §f100x100 §7| Safezone: §a15x15 enabled");
             return;
         }
         if (args[0].equalsIgnoreCase("unset")) { disableSafezone(sender); return; }
