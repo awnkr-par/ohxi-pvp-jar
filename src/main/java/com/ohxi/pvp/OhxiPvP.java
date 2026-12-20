@@ -109,6 +109,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         getConfig().addDefault("safezone.enabled", true);
         getConfig().addDefault("combat-tag.duration-seconds", 10);
         getConfig().addDefault("arena-reset.interval-seconds", 600);
+        getConfig().addDefault("arena-reset.enabled", true);
         getConfig().options().copyDefaults(true);
         saveConfig();
         if (!openDatabase()) {
@@ -117,7 +118,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         }
         getServer().getPluginManager().registerEvents(this, this);
         long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
-        Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            if (getConfig().getBoolean("arena-reset.enabled", true)) resetArenaChanges();
+        }, resetIntervalTicks, resetIntervalTicks);
         // FightBot's server-side fake players may not consistently emit PlayerMoveEvent.
         // Poll online players so combat-tagged bots cannot path into the safezone.
         Bukkit.getScheduler().runTaskTimer(this, this::enforceCombatSafezone, 1L, 1L);
@@ -259,6 +262,15 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             }
             case "mapreset" -> {
                 if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
+                if (args.length == 1 && (args[0].equalsIgnoreCase("on") || args[0].equalsIgnoreCase("off"))) {
+                    boolean enabled = args[0].equalsIgnoreCase("on");
+                    getConfig().set("arena-reset.enabled", enabled);
+                    saveConfig();
+                    sender.sendMessage(enabled
+                            ? "§aAutomatic arena resets enabled. The next scheduled reset will run normally."
+                            : "§eAutomatic arena resets disabled. Manual /mapreset still works.");
+                    return true;
+                }
                 if (args.length == 1 && args[0].equalsIgnoreCase("baseline")) {
                     arenaOriginalBlocks.clear();
                     sender.sendMessage("§aArena reset baseline updated to the current map.");
@@ -266,7 +278,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                     return true;
                 }
                 if (args.length != 0) {
-                    sender.sendMessage("§eUsage: /mapreset [baseline]");
+                    sender.sendMessage("§eUsage: /mapreset [on|off|baseline]");
                     return true;
                 }
                 int restored = resetArenaChanges();
