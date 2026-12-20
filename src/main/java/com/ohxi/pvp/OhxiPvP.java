@@ -90,6 +90,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private final Set<UUID> awaitingKitName = new HashSet<>();
     private final Map<UUID, Long> combatTaggedUntil = new HashMap<>();
     private final Map<UUID, Long> lastCombatWarning = new HashMap<>();
+    private BotManager botManager;
     private record KillTag(String id, String displayName, int kills, String color) { }
 
     @Override
@@ -107,6 +108,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
+        botManager = new BotManager(this);
+        getServer().getPluginManager().registerEvents(botManager, this);
+        botManager.start();
         long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
         World configuredArena = getArenaWorld(true);
@@ -120,6 +124,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (botManager != null) botManager.shutdown();
         if (database != null) {
             try { database.close(); }
             catch (SQLException exception) { getLogger().severe("Could not close database: " + exception.getMessage()); }
@@ -127,8 +132,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         getLogger().info("OhxiPvP disabled.");
     }
 
-    private boolean openDatabase() {
-        try {
+    private boolean openDatabase() {        try {
             if (!getDataFolder().exists() && !getDataFolder().mkdirs())
                 throw new SQLException("Could not create plugin data folder.");
             database = DriverManager.getConnection("jdbc:sqlite:" + getDataFolder() + "/players.db");
@@ -255,10 +259,10 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 return true;
             }
             case "unset" -> { disableSafezone(sender); return true; }
+            case "bot" -> { if (botManager != null) botManager.handleCommand(sender, args); return true; }
             default -> { return true; }
         }
     }
-
     private void handleOhxiCommand(CommandSender sender, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("info")) {
             String configuredWorld = arenaWorldName == null || arenaWorldName.isBlank() ? "not configured" : arenaWorldName;
@@ -387,8 +391,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             refreshPlayerListName(target);
             sender.sendMessage("§aGranted " + tag.color() + tag.displayName() + " §ato §f" + target.getName() + "§a.");
             target.sendMessage("§aAn admin unlocked " + tag.color() + tag.displayName() + " §afor you. Use /tag use " + tag.id() + ".");
-        } catch (SQLException exception) {
-            sender.sendMessage("§cCould not grant that tag.");
+        } catch (SQLException exception) {            sender.sendMessage("§cCould not grant that tag.");
             getLogger().warning("Admin tag grant failed: " + exception.getMessage());
         }
     }
@@ -517,8 +520,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         player.teleport(new Location(world, 0.5, y, 0.5));
         player.sendMessage("§aWelcome to your private Kit Workshop!");
         player.sendMessage("§7Use Creative inventory for blocks, crafting stations, and items.");
-        player.sendMessage("§7You can place and break blocks freely in this temporary world.");
-        player.sendMessage("§7Save your loadout with §f/kit §7→ §aSave Current Kit§7.");
+        player.sendMessage("§7You can place and break blocks freely in this temporary world.");        player.sendMessage("§7Save your loadout with §f/kit §7→ §aSave Current Kit§7.");
     }
 
     private void leaveWorkshop(Player player) {
@@ -647,8 +649,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     private void saveKit(Player player, String kitName) {
         if (kitName == null) { player.sendMessage("§cInvalid kit name (1-24 letters, numbers, spaces, _ or -)."); return; }
-        try {
-            boolean exists;
+        try {            boolean exists;
             try (PreparedStatement check = database.prepareStatement("SELECT 1 FROM player_kits WHERE uuid = ? AND name = ?")) {
                 check.setString(1, player.getUniqueId().toString());
                 check.setString(2, kitName);
@@ -777,8 +778,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return item;
 
-        for (Map.Entry<Enchantment, Integer> entry : new HashMap<>(meta.getEnchants()).entrySet()) {
-            Enchantment enchantment = entry.getKey();
+        for (Map.Entry<Enchantment, Integer> entry : new HashMap<>(meta.getEnchants()).entrySet()) {            Enchantment enchantment = entry.getKey();
             int level = entry.getValue();
             if (level < 1 || level > enchantment.getMaxLevel() || !enchantment.canEnchantItem(item))
                 meta.removeEnchant(enchantment);
@@ -907,8 +907,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (event.getTo() == null || !isInSafezone(event.getTo())
                 || isInSafezone(event.getFrom()) || !isCombatTagged(event.getPlayer())) return;
         event.setTo(event.getFrom());
-        long now = System.currentTimeMillis();
-        UUID uuid = event.getPlayer().getUniqueId();
+        long now = System.currentTimeMillis();        UUID uuid = event.getPlayer().getUniqueId();
         long lastWarning = lastCombatWarning.getOrDefault(uuid, 0L);
         if (now - lastWarning >= 1500L) {
             long secondsLeft = Math.max(1L, (combatTaggedUntil.get(uuid) - now + 999L) / 1000L);
