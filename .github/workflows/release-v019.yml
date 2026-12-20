@@ -1,17 +1,17 @@
-name: Temporary v0.19.0 Release Trigger
+name: Temporary v0.20.0 Release Trigger
 
 on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/release-v019.yml"
+      - ".github/workflows/release-v020.yml"
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: contains(github.event.head_commit.message, 'temporary v0.19.0 release trigger')
+    if: contains(github.event.head_commit.message, 'temporary v0.20.0 release trigger')
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -34,9 +34,9 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.19.0
+          tag_name: v0.20.0
           target_commitish: ${{ github.sha }}
-          name: OhxiPvP v0.19.0
+          name: OhxiPvP v0.20.0
           generate_release_notes: true
           draft: false
           prerelease: false
