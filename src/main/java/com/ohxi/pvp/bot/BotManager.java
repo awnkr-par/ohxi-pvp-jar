@@ -44,6 +44,8 @@ public final class BotManager implements Listener {
         PlayerInventory inventory = owner.getInventory();
         BotLoadout loadout = BotLoadout.capture(inventory);
         NPC npc = CitizensAPI.getNPCRegistry().createNPC(EntityType.PLAYER, name);
+        npc.setProtected(false);
+        npc.data().set(NPC.Metadata.DROPS_ITEMS, false);
         if (!npc.spawn(location)) {
             npc.destroy();
             return Optional.empty();
@@ -97,6 +99,11 @@ public final class BotManager implements Listener {
                     .filter(bot -> bot.getNpc().getName().equalsIgnoreCase(query))
                     .findFirst();
         }
+    }
+
+    public boolean isBotEntity(Player player) {
+        return bots.values().stream().anyMatch(bot -> bot.getEntityUuid() != null
+                && bot.getEntityUuid().equals(player.getUniqueId()));
     }
 
     public boolean isInSafezone(Location location) {
