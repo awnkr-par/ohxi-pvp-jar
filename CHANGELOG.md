@@ -1,3 +1,12 @@
+## [0.19.0] - 2026-12-20
+
+### Added
+- Reintroduce `/bot` as a Citizens-backed player NPC system (Citizens is a required dependency).
+- Spawn up to 10 player NPCs with a snapshot of the spawning player's inventory, armor, and offhand.
+- Add nearest-player targeting, Citizens navigation, weapon selection, melee attacks, bot death cleanup, and timed respawning.
+- Add `/bot spawn [name]`, `/bot list`, `/bot remove <id|name|all>`, and `/bot info`.
+- Recognize mace and spear item types when selecting combat equipment; advanced elytra flight and dive attacks remain future work.
+
 ## [0.18.0] - 2026-12-20
 
 ### Removed

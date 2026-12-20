@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.18.0
+## Current version: 0.19.0
 
 ### Features
 - Arena setup, world border, and a central 15x15 safezone centered at (0, 0).
@@ -12,7 +12,7 @@ A custom free-for-all PvP plugin for Paper 26.2.
 - Arena block changes are tracked and restored every 10 minutes; admins can run `/mapreset`.
 - SQLite-backed kills, deaths, cosmetic kill tags, and player-created kits.
 - Private temporary Creative kit workshops; up to 10 saved kits per player.
-- No built-in bot/NPC feature is included.
+- Citizens-based player NPC combat bots: copied player loadouts, nearest-player targeting, navigation, weapon selection, melee combat, and respawning (Citizens required).
 
 ## Commands
 
@@ -27,16 +27,18 @@ A custom free-for-all PvP plugin for Paper 26.2.
 | `/tag grant <player> <tag>` | Unlock a tag (admin) |
 | `/kit` | Open the kit manager |
 | `/mapreset` | Restore tracked arena block changes (admin) |
+| `/bot spawn [name]`, `/bot list` | Spawn and list combat NPCs (admin) |
+| `/bot remove <id|name|all>`, `/bot info` | Remove bots and inspect AI (admin) |
 
 ## Build
 
-Requires JDK 25 and Gradle 9.1 or newer.
+Requires JDK 25, Gradle 9.1 or newer, and the Citizens Maven repository for compilation. Citizens must also be installed on the server.
 
 ```bash
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.18.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.19.0.jar`.
 
 ## Data
 
