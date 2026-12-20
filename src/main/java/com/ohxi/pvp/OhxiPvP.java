@@ -919,6 +919,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
+        // Keep PvP deaths from creating item/experience entities that add clutter and lag.
+        event.getDrops().clear();
+        event.setDroppedExp(0);
         combatTaggedUntil.remove(victim.getUniqueId());
         lastCombatWarning.remove(victim.getUniqueId());
         if (!isArenaWorld(victim.getWorld())) return;
