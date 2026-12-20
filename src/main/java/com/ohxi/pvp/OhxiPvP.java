@@ -241,6 +241,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 if (!(sender instanceof Player player)) { sender.sendMessage("§cRun /arena in-game."); return true; }
                 World arena = getArenaWorld(true);
                 if (arena == null) { player.sendMessage("§cNo arena world is configured. An admin must run /ohxi setup first."); return true; }
+                player.setGameMode(GameMode.SURVIVAL);
                 if (player.teleport(arena.getSpawnLocation())) player.sendMessage("§aTeleported to the arena spawn in §f" + arena.getName() + "§a.");
                 else player.sendMessage("§cTeleport failed. Check the server console for errors.");
                 return true;
@@ -963,6 +964,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             }
             Location spawn = getArenaSpawn(arena);
             arena.setSpawnLocation(spawn);
+            player.setGameMode(GameMode.SURVIVAL);
             if (!player.teleport(spawn))
                 getLogger().warning("Could not teleport joining player " + player.getName() + " to arena spawn.");
         });
@@ -1023,6 +1025,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         World world = event.getPlayer().getWorld();
         Location spawn = getArenaSpawn(world);
         world.setSpawnLocation(spawn);
+        event.getPlayer().setGameMode(GameMode.SURVIVAL);
         event.setRespawnLocation(spawn);
     }
 }
