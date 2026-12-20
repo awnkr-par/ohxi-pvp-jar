@@ -1,3 +1,9 @@
+## [0.23.0] - 2026-12-20
+
+### Added
+- Add persistent `/mapreset on` and `/mapreset off` controls for the automatic timed arena reset.
+- Keep manual `/mapreset` available even while automatic resets are disabled.
+
 ## [0.22.0] - 2026-12-20
 
 ### Fixed
