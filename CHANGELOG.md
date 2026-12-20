@@ -1,3 +1,9 @@
+## [0.20.0] - 2026-12-20
+
+### Removed
+- Remove the incomplete Citizens-based `/bot` feature and all bot AI classes.
+- Remove Citizens as a required runtime dependency; bot functionality is delegated to Paper Fight Bot.
+
 ## [0.19.0] - 2026-12-20
 
 ### Added
