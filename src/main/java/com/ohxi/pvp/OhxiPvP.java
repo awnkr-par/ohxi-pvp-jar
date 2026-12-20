@@ -919,6 +919,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
+        if (botManager != null && botManager.isBotEntity(victim)) return;
         // Keep PvP deaths from creating item/experience entities that add clutter and lag.
         event.getDrops().clear();
         event.setDroppedExp(0);
@@ -932,7 +933,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 statement.executeUpdate();
             }
             Player killer = victim.getKiller();
-            if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())) {
+            if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())
+                    && (botManager == null || !botManager.isBotEntity(killer))) {
                 ensurePlayer(killer.getUniqueId());
                 try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET kills = kills + 1 WHERE uuid = ?")) {
                     statement.setString(1, killer.getUniqueId().toString());
