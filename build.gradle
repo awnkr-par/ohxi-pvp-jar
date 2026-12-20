@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.ohxi'
-version = '0.18.0'
+version = '0.19.0'
 
 repositories {
     mavenCentral()
@@ -11,11 +11,18 @@ repositories {
         name = 'papermc'
         url = 'https://repo.papermc.io/repository/maven-public/'
     }
+    maven {
+        name = 'citizens-repo'
+        url = 'https://maven.citizensnpcs.co/repo'
+    }
 }
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:26.2.build.+'
     implementation 'org.xerial:sqlite-jdbc:3.51.1.0'
+    compileOnly('net.citizensnpcs:citizens-main:2.0.45-SNAPSHOT') {
+        exclude group: '*', module: '*'
+    }
 }
 
 java {
