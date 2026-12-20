@@ -70,7 +70,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 public final class OhxiPvP extends JavaPlugin implements Listener {
-    private static final double ARENA_SIZE = 100.0;
+    private static final double ARENA_SIZE = 150.0;
     private static final int SAFEZONE_RADIUS = 7;
     private static final int MAX_KITS = 10;
     private static final Set<String> FORBIDDEN_KIT_MATERIALS = Set.of(
@@ -259,6 +259,16 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             }
             case "mapreset" -> {
                 if (!sender.hasPermission("ohxipvp.admin")) { sender.sendMessage("§cNo permission."); return true; }
+                if (args.length == 1 && args[0].equalsIgnoreCase("baseline")) {
+                    arenaOriginalBlocks.clear();
+                    sender.sendMessage("§aArena reset baseline updated to the current map.");
+                    sender.sendMessage("§7Future tracked block changes will restore to this state.");
+                    return true;
+                }
+                if (args.length != 0) {
+                    sender.sendMessage("§eUsage: /mapreset [baseline]");
+                    return true;
+                }
                 int restored = resetArenaChanges();
                 if (restored < 0) sender.sendMessage("§cCannot reset: the configured arena world is not loaded.");
                 else if (restored == 0) sender.sendMessage("§eNo tracked arena block changes to reset.");
@@ -274,7 +284,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             String configuredWorld = arenaWorldName == null || arenaWorldName.isBlank() ? "not configured" : arenaWorldName;
             sender.sendMessage("§6§lOhxi PvP §7- §f" + getPluginMeta().getVersion());
             sender.sendMessage("§7Arena: §f" + configuredWorld);
-            sender.sendMessage("§7Arena size: §f100x100 blocks");
+            sender.sendMessage("§7Arena size: §f150x150 blocks");
             sender.sendMessage("§7Safezone: §f15x15 blocks (7 blocks from center in each direction) §8(" + (isSafezoneEnabled() ? "§aenabled" : "§cdisabled") + "§8)");
             if (sender.hasPermission("ohxipvp.admin")) {
                 sender.sendMessage("§e/ohxi setup §7- configure this world and re-enable protection");
@@ -298,7 +308,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             int spawnY = world.getHighestBlockYAt(0, 0) + 1;
             world.setSpawnLocation(new Location(world, 0.5, spawnY, 0.5));
             player.sendMessage("§aArena configured in §f" + world.getName() + "§a.");
-            player.sendMessage("§7World border: §f100x100 §7| Safezone: §a15x15 enabled");
+            player.sendMessage("§7World border: §f150x150 §7| Safezone: §a15x15 enabled");
             return;
         }
         if (args[0].equalsIgnoreCase("unset")) { disableSafezone(sender); return; }
