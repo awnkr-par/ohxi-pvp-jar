@@ -1,3 +1,9 @@
+## [0.16.0] - 2026-12-19
+
+### Changed
+- Force players to Survival mode when joining the arena, using /arena, or respawning in the arena.
+- Include the 15x15 safezone (X/Z -7 through +7) centered on the origin.
+
 ## [0.15.0] - 2026-12-19
 
 ### Changed
