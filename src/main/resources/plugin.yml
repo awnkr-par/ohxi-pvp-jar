@@ -4,12 +4,7 @@ main: com.ohxi.pvp.OhxiPvP
 api-version: '26.2'
 description: Custom free-for-all PvP server plugin.
 author: awnkr-par
-depend: [Citizens]
 commands:
-  bot:
-    description: Spawn and manage Citizens-based OhxiPvP combat bots.
-    usage: /bot [spawn|list|remove|info]
-    permission: ohxipvp.admin
   ohxi:
     description: OhxiPvP arena information, setup, and safezone controls.
     usage: /ohxi [info|setup|unset]
