@@ -21,6 +21,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPhysicsEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockFadeEvent;
+import org.bukkit.event.block.BlockGrowEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -87,6 +95,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private static final String WORKSHOP_WORLD_PREFIX = "ohxi-kitroom-";
     private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
     private final Map<Location, BlockState> arenaOriginalBlocks = new HashMap<>();
+    private final Map<UUID, Location> lastOutsideSafezone = new HashMap<>();
     private final Set<UUID> awaitingKitName = new HashSet<>();
     private final Map<UUID, Long> combatTaggedUntil = new HashMap<>();
     private final Map<UUID, Long> lastCombatWarning = new HashMap<>();
@@ -109,6 +118,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
+        // FightBot's server-side fake players may not consistently emit PlayerMoveEvent.
+        // Poll online players so combat-tagged bots cannot path into the safezone.
+        Bukkit.getScheduler().runTaskTimer(this, this::enforceCombatSafezone, 1L, 1L);
         World configuredArena = getArenaWorld(true);
         if (configuredArena != null) configuredArena.setSpawnLocation(getArenaSpawn(configuredArena));
         for (Player player : Bukkit.getOnlinePlayers()) refreshPlayerListName(player);
@@ -881,9 +893,43 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         }
     }
 
+    private void enforceCombatSafezone() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID uuid = player.getUniqueId();
+            Location current = player.getLocation();
+            if (!isArenaWorld(current.getWorld())) {
+                lastOutsideSafezone.remove(uuid);
+                continue;
+            }
+            if (!isInSafezone(current)) {
+                lastOutsideSafezone.put(uuid, current.clone());
+                continue;
+            }
+            if (!isCombatTagged(player)) continue;
+
+            Location safeReturn = lastOutsideSafezone.get(uuid);
+            if (safeReturn == null || !isArenaWorld(safeReturn.getWorld()) || isInSafezone(safeReturn)) {
+                safeReturn = getArenaSpawn(current.getWorld());
+                // If the arena spawn itself is inside the safezone, return to the nearest edge.
+                safeReturn.setX(SAFEZONE_RADIUS + 1.5);
+                safeReturn.setZ(0.5);
+            }
+            player.teleport(safeReturn);
+            long now = System.currentTimeMillis();
+            long lastWarning = lastCombatWarning.getOrDefault(uuid, 0L);
+            if (now - lastWarning >= 1500L) {
+                Long until = combatTaggedUntil.get(uuid);
+                long secondsLeft = until == null ? 1L : Math.max(1L, (until - now + 999L) / 1000L);
+                player.sendMessage("§cYou cannot enter the safezone while in combat! §7(" + secondsLeft + "s)");
+                lastCombatWarning.put(uuid, now);
+            }
+        }
+    }
+
     private void tagInCombat(Player player) {
         long durationMillis = Math.max(1L, getConfig().getLong("combat-tag.duration-seconds", 10L)) * 1000L;
         combatTaggedUntil.put(player.getUniqueId(), System.currentTimeMillis() + durationMillis);
+        if (!isInSafezone(player.getLocation())) lastOutsideSafezone.put(player.getUniqueId(), player.getLocation().clone());
     }
 
     private boolean isCombatTagged(Player player) {
@@ -891,6 +937,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (until == null) return false;
         if (until <= System.currentTimeMillis()) {
             combatTaggedUntil.remove(player.getUniqueId());
+            lastCombatWarning.remove(player.getUniqueId());
             return false;
         }
         return true;
@@ -901,7 +948,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (event.getTo() == null || !isInSafezone(event.getTo())
                 || isInSafezone(event.getFrom()) || !isCombatTagged(event.getPlayer())) return;
         event.setTo(event.getFrom());
-        long now = System.currentTimeMillis();        UUID uuid = event.getPlayer().getUniqueId();
+        long now = System.currentTimeMillis();
+        UUID uuid = event.getPlayer().getUniqueId();
         long lastWarning = lastCombatWarning.getOrDefault(uuid, 0L);
         if (now - lastWarning >= 1500L) {
             long secondsLeft = Math.max(1L, (combatTaggedUntil.get(uuid) - now + 999L) / 1000L);
@@ -918,6 +966,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         event.setDroppedExp(0);
         combatTaggedUntil.remove(victim.getUniqueId());
         lastCombatWarning.remove(victim.getUniqueId());
+        lastOutsideSafezone.remove(victim.getUniqueId());
         if (!isArenaWorld(victim.getWorld())) return;
         try {
             ensurePlayer(victim.getUniqueId());
@@ -926,8 +975,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 statement.executeUpdate();
             }
             Player killer = victim.getKiller();
-            if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())
-                    ) {
+            if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())) {
                 ensurePlayer(killer.getUniqueId());
                 try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET kills = kills + 1 WHERE uuid = ?")) {
                     statement.setString(1, killer.getUniqueId().toString());
@@ -976,6 +1024,54 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         if (!isArenaWorld(event.getBlock().getWorld())) return;
         if (isSafezoneEnabled()) event.blockList().removeIf(block -> isInSafezone(block.getLocation()));
         for (Block block : event.blockList()) rememberOriginalBlock(block.getState());
+    }
+
+    // Track non-player block changes too (fluids, fire, growth, physics and falling blocks)
+    // so the timed reset restores changes above and below the surface.
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockPhysics(BlockPhysicsEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) rememberOriginalBlock(event.getBlock().getState());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockFromTo(BlockFromToEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            rememberOriginalBlock(event.getBlock().getState());
+            rememberOriginalBlock(event.getToBlock().getState());
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockBurn(BlockBurnEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) rememberOriginalBlock(event.getBlock().getState());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockFade(BlockFadeEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) rememberOriginalBlock(event.getBlock().getState());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockGrow(BlockGrowEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) rememberOriginalBlock(event.getBlock().getState());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockSpread(BlockSpreadEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) {
+            rememberOriginalBlock(event.getBlock().getState());
+            rememberOriginalBlock(event.getSource().getState());
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockForm(BlockFormEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) rememberOriginalBlock(event.getBlock().getState());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
+        if (isArenaWorld(event.getBlock().getWorld())) rememberOriginalBlock(event.getBlock().getState());
     }
 
     @EventHandler(ignoreCancelled = true)
