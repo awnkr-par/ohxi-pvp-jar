@@ -42,3 +42,5 @@ jobs:
           prerelease: false
           files: build/libs/OhxiPvP-*.jar
           fail_on_unmatched_files: true
+
+# release trigger retry
