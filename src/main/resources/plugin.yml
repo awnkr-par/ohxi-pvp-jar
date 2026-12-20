@@ -33,6 +33,10 @@ commands:
     description: Immediately restore tracked arena block changes.
     usage: /mapreset
     permission: ohxipvp.admin
+  bot:
+    description: Spawn and manage arena combat bots.
+    usage: /bot [list|spawn [name]|remove <name|all>]
+    permission: ohxipvp.admin
 permissions:
   ohxipvp.use:
     description: Allows use of OhxiPvP player commands.
