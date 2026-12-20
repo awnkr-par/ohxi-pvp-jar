@@ -28,8 +28,9 @@ public final class BotCombatAI {
         double distanceSquared = fighter.getLocation().distanceSquared(target.getLocation());
         if (distanceSquared > 12.25) {
             if (!bot.getNpc().getNavigator().isNavigating()
-                    || !bot.getNpc().getNavigator().getTargetAsEntity().equals(target)) {
-                bot.getNpc().getNavigator().setTarget(target);
+                    || (bot.getNpc().getNavigator().getEntityTarget() == null
+                    || !bot.getNpc().getNavigator().getEntityTarget().getTarget().equals(target))) {
+                bot.getNpc().getNavigator().setTarget(target, true);
             }
             return;
         }
