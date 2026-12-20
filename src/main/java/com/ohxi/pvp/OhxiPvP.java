@@ -90,7 +90,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private final Set<UUID> awaitingKitName = new HashSet<>();
     private final Map<UUID, Long> combatTaggedUntil = new HashMap<>();
     private final Map<UUID, Long> lastCombatWarning = new HashMap<>();
-    private BotManager botManager;
     private record KillTag(String id, String displayName, int kills, String color) { }
 
     @Override
@@ -108,9 +107,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
-        botManager = new BotManager(this);
-        getServer().getPluginManager().registerEvents(botManager, this);
-        botManager.start();
         long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
         World configuredArena = getArenaWorld(true);
@@ -124,7 +120,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        if (botManager != null) botManager.shutdown();
         if (database != null) {
             try { database.close(); }
             catch (SQLException exception) { getLogger().severe("Could not close database: " + exception.getMessage()); }
@@ -259,7 +254,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 return true;
             }
             case "unset" -> { disableSafezone(sender); return true; }
-            case "bot" -> { if (botManager != null) botManager.handleCommand(sender, args); return true; }
             default -> { return true; }
         }
     }
