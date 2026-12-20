@@ -1,6 +1,6 @@
 name: Publish OhxiPvP Release
 # v0.14.0 release trigger (publish)
-# Build and publish v0.14.0 after the forced arena spawn and join teleport.
+# Build and publish v0.14.0 with forced arena spawn, join teleport, and no-loot deaths.
 
 on:
   push:
