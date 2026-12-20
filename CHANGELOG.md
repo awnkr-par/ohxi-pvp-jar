@@ -1,3 +1,8 @@
+## [0.18.0] - 2026-12-20
+
+### Removed
+- Remove the built-in zombie bot feature, including `/bot` commands, bot AI, and bot entity lifecycle handling.
+
 ## [0.17.0] - 2026-12-19
 
 ### Added
