@@ -52,6 +52,7 @@ public final class BotCombatAI {
         return world.getPlayers().stream()
                 .filter(player -> player.isOnline() && !player.isDead())
                 .filter(player -> !player.getUniqueId().equals(fighter.getUniqueId()))
+                .filter(player -> !manager.isBotEntity(player))
                 .filter(player -> !manager.isInSafezone(player.getLocation()))
                 .filter(player -> player.getGameMode() != org.bukkit.GameMode.SPECTATOR)
                 .filter(player -> player.getLocation().distanceSquared(fighter.getLocation()) <= 48 * 48)
