@@ -1,3 +1,10 @@
+## [0.22.0] - 2026-12-20
+
+### Fixed
+- Update the configured arena world border and displayed arena size to 150x150 blocks.
+- Add `/mapreset baseline` to clear previously remembered block states after admins clean the arena, so later tracked changes restore to the cleaned map.
+- Preserve the 15x15 safezone and the 10-minute reset interval.
+
 ## [0.21.0] - 2026-12-20
 
 ### Fixed
