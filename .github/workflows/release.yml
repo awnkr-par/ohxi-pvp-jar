@@ -44,3 +44,5 @@ jobs:
           generate_release_notes: true
           files: build/libs/OhxiPvP-*.jar
           fail_on_unmatched_files: true
+
+# Trigger v0.15.0 release
