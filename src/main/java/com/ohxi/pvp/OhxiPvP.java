@@ -60,8 +60,6 @@ import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import com.ohxi.pvp.bot.BotCommand;
-import com.ohxi.pvp.bot.BotManager;
 
 public final class OhxiPvP extends JavaPlugin implements Listener {
     private static final double ARENA_SIZE = 100.0;
@@ -86,7 +84,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     private String arenaWorldName;
     private Connection database;
-    private BotManager botManager;
     private static final String WORKSHOP_WORLD_PREFIX = "ohxi-kitroom-";
     private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
     private final Map<Location, BlockState> arenaOriginalBlocks = new HashMap<>();
@@ -110,8 +107,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
-        botManager = new BotManager(this);
-        getCommand("bot").setExecutor(new BotCommand(botManager));
         long resetIntervalTicks = Math.max(1L, getConfig().getLong("arena-reset.interval-seconds", 600L)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::resetArenaChanges, resetIntervalTicks, resetIntervalTicks);
         World configuredArena = getArenaWorld(true);
@@ -125,7 +120,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
-        if (botManager != null) botManager.shutdown();
         if (database != null) {
             try { database.close(); }
             catch (SQLException exception) { getLogger().severe("Could not close database: " + exception.getMessage()); }
@@ -919,7 +913,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
-        if (botManager != null && botManager.isBotEntity(victim)) return;
         // Keep PvP deaths from creating item/experience entities that add clutter and lag.
         event.getDrops().clear();
         event.setDroppedExp(0);
@@ -934,7 +927,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             }
             Player killer = victim.getKiller();
             if (killer != null && !killer.getUniqueId().equals(victim.getUniqueId())
-                    && (botManager == null || !botManager.isBotEntity(killer))) {
+                    ) {
                 ensurePlayer(killer.getUniqueId());
                 try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET kills = kills + 1 WHERE uuid = ?")) {
                     statement.setString(1, killer.getUniqueId().toString());
