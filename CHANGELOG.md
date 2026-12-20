@@ -3,6 +3,7 @@
 ### Added
 - Force the configured arena world's global spawn to X=0, Z=0 (centered at 0.5, 0.5) on plugin startup and respawn.
 - Teleport every joining player to the arena spawn, regardless of their previous logout location.
+- Clear player death drops and dropped experience so PvP deaths do not create item/XP entities.
 
 ## [0.13.0] - 2026-12-19
 
