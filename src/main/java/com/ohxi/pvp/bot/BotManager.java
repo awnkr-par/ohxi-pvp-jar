@@ -108,6 +108,7 @@ public final class BotManager implements Listener {
 
     public boolean isInSafezone(Location location) {
         if (location == null || location.getWorld() == null) return true;
+        if (!plugin.getConfig().getBoolean("safezone.enabled", true)) return false;
         String arenaWorld = plugin.getConfig().getString("arena.world", "");
         return location.getWorld().getName().equals(arenaWorld)
                 && Math.abs(location.getBlockX()) <= 7
