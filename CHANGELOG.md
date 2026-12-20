@@ -1,3 +1,9 @@
+## [0.15.0] - 2026-12-19
+
+### Changed
+- Expand the safezone to 15x15 blocks, covering X/Z coordinates -7 through +7 around the origin.
+- Update safezone size shown by /ohxi info and /ohxi setup.
+
 ## [0.14.0] - 2026-12-19
 
 ### Added
