@@ -30,8 +30,8 @@ commands:
     usage: /unset
     permission: ohxipvp.admin
   mapreset:
-    description: Restore tracked arena block changes or set the current map as the reset baseline.
-    usage: /mapreset [baseline]
+    description: Control automatic arena resets, manually reset the map, or set a new reset baseline.
+    usage: /mapreset [on|off|baseline]
     permission: ohxipvp.admin
 permissions:
   ohxipvp.use:
