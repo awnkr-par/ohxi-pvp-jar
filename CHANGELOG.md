@@ -1,3 +1,11 @@
+## [0.17.0] - 2026-12-19
+
+### Added
+- Add up to 10 built-in arena combat bots with configurable names using /bot spawn [name].
+- Bots pursue and melee-attack arena players, wear iron armor and swords, take damage, and respawn after being defeated.
+- Add /bot list, /bot remove <name|all>, and safezone-aware targeting and damage protection.
+- Remove bot entities cleanly when the plugin is disabled.
+
 ## [0.16.0] - 2026-12-19
 
 ### Changed
