@@ -1,3 +1,10 @@
+## [0.21.0] - 2026-12-20
+
+### Fixed
+- Track fluid, fire, physics, growth, spread, formation, and falling-entity block changes for the scheduled arena reset, including changes above the surface.
+- Enforce combat-tagged players and FightBot server-side bots outside the safezone with a tick-level position guard.
+- Preserve the existing safezone and 10-minute reset interval.
+
 ## [0.20.0] - 2026-12-20
 
 ### Removed
