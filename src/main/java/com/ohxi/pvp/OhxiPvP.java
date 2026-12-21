@@ -6,6 +6,8 @@ import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
+import org.bukkit.HeightMap;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
@@ -95,6 +97,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private static final String WORKSHOP_WORLD_PREFIX = "ohxi-kitroom-";
     private final Map<UUID, byte[]> workshopBackups = new HashMap<>();
     private final Map<Location, BlockState> arenaOriginalBlocks = new HashMap<>();
+    private final Map<Long, Integer> arenaSurfaceHeights = new HashMap<>();
+    private YamlConfiguration surfaceData;
+    private String surfaceWorldName;
     private final Map<UUID, Location> lastOutsideSafezone = new HashMap<>();
     private final Set<UUID> awaitingKitName = new HashSet<>();
     private final Map<UUID, Long> combatTaggedUntil = new HashMap<>();
@@ -125,7 +130,10 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         // Poll online players so combat-tagged bots cannot path into the safezone.
         Bukkit.getScheduler().runTaskTimer(this, this::enforceCombatSafezone, 1L, 1L);
         World configuredArena = getArenaWorld(true);
-        if (configuredArena != null) configuredArena.setSpawnLocation(getArenaSpawn(configuredArena));
+        if (configuredArena != null) {
+            configuredArena.setSpawnLocation(getArenaSpawn(configuredArena));
+            loadOrCaptureArenaSurface(configuredArena);
+        }
         for (Player player : Bukkit.getOnlinePlayers()) refreshPlayerListName(player);
         getLogger().info("OhxiPvP " + getPluginMeta().getVersion() + " enabled.");
         if (arenaWorldName.isBlank()) getLogger().info("Run /ohxi setup in the arena world.");
@@ -273,8 +281,13 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 }
                 if (args.length == 1 && args[0].equalsIgnoreCase("baseline")) {
                     arenaOriginalBlocks.clear();
-                    sender.sendMessage("§aArena reset baseline updated to the current map.");
-                    sender.sendMessage("§7Future tracked block changes will restore to this state.");
+                    World arena = getArenaWorld(false);
+                    if (arena == null) sender.sendMessage("§cCannot update surface baseline: arena world is not loaded.");
+                    else {
+                        captureArenaSurface(arena);
+                        sender.sendMessage("§aArena reset baseline updated.");
+                        sender.sendMessage("§7The current solid ground height is now protected; blocks and fluids above it will be cleared on reset.");
+                    }
                     return true;
                 }
                 if (args.length != 0) {
@@ -314,6 +327,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             getConfig().set("arena.center-z", 0.5);
             getConfig().set("safezone.enabled", true);
             saveConfig();
+            if (!hasArenaSurfaceBaseline(world)) captureArenaSurface(world);
             world.getWorldBorder().setCenter(0.5, 0.5);
             world.getWorldBorder().setSize(ARENA_SIZE);
             world.getWorldBorder().setWarningDistance(5);
@@ -850,7 +864,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private int resetArenaChanges() {
         World arena = getArenaWorld(false);
         if (arena == null) { getLogger().warning("Skipped arena reset because the configured arena world is not loaded."); return -1; }
-        if (arenaOriginalBlocks.isEmpty()) { getLogger().info("Arena reset completed; no changed blocks needed restoring."); return 0; }
+        if (!hasArenaSurfaceBaseline(arena)) captureArenaSurface(arena);
         int restored = 0;
         int safezoneSkipped = 0;
         for (BlockState original : new ArrayList<>(arenaOriginalBlocks.values())) {
@@ -870,9 +884,101 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             }
         }
         arenaOriginalBlocks.clear();
+
+        // Clear the entire playable column above the saved natural-ground height.
+        // This catches old cobwebs, flowing/source water, fire, and blocks missed by events.
+        int clearedAboveSurface = clearBlocksAboveArenaSurface(arena);
         arena.getPlayers().forEach(player -> player.sendMessage("§aThe arena map has been reset."));
-        getLogger().info("Arena reset restored " + restored + " changed blocks; skipped " + safezoneSkipped + " safezone blocks.");
-        return restored;
+        getLogger().info("Arena reset restored " + restored + " tracked blocks and cleared "
+                + clearedAboveSurface + " blocks above the saved surface; skipped " + safezoneSkipped + " safezone blocks.");
+        return restored + clearedAboveSurface;
+    }
+
+    private long surfaceKey(int x, int z) {
+        return (((long) x) << 32) ^ (z & 0xffffffffL);
+    }
+
+    private boolean hasArenaSurfaceBaseline(World world) {
+        return surfaceWorldName != null && surfaceWorldName.equals(world.getName()) && !arenaSurfaceHeights.isEmpty();
+    }
+
+    private void loadOrCaptureArenaSurface(World world) {
+        Path file = getDataFolder().toPath().resolve("arena-surface.yml");
+        surfaceData = YamlConfiguration.loadConfiguration(file.toFile());
+        String savedWorld = surfaceData.getString("world", "");
+        if (world.getName().equals(savedWorld)) {
+            for (String key : surfaceData.getKeys(false)) {
+                if (key.equals("world")) continue;
+                try {
+                    String[] coordinates = key.split(",", 2);
+                    int x = Integer.parseInt(coordinates[0]);
+                    int z = Integer.parseInt(coordinates[1]);
+                    arenaSurfaceHeights.put(surfaceKey(x, z), surfaceData.getInt(key));
+                } catch (RuntimeException ignored) {
+                    getLogger().warning("Ignoring invalid arena surface entry: " + key);
+                }
+            }
+            surfaceWorldName = world.getName();
+        }
+        if (!hasArenaSurfaceBaseline(world)) captureArenaSurface(world);
+    }
+
+    private void captureArenaSurface(World world) {
+        arenaSurfaceHeights.clear();
+        surfaceWorldName = world.getName();
+        int min = -((int) ARENA_SIZE / 2);
+        int max = (int) ARENA_SIZE / 2 - 1;
+        for (int x = min; x <= max; x++) {
+            for (int z = min; z <= max; z++) {
+                int surfaceY = world.getMinHeight();
+                for (int y = world.getMaxHeight() - 1; y >= world.getMinHeight(); y--) {
+                    Material type = world.getBlockAt(x, y, z).getType();
+                    String name = type.name();
+                    if (type.isSolid() && !name.endsWith("_LEAVES")
+                            && !name.endsWith("_LOG") && !name.endsWith("_WOOD")
+                            && !name.equals("BARRIER")) {
+                        surfaceY = y;
+                        break;
+                    }
+                }
+                arenaSurfaceHeights.put(surfaceKey(x, z), surfaceY);
+            }
+        }
+        surfaceData = new YamlConfiguration();
+        surfaceData.set("world", world.getName());
+        for (int x = min; x <= max; x++)
+            for (int z = min; z <= max; z++)
+                surfaceData.set(x + "," + z, arenaSurfaceHeights.get(surfaceKey(x, z)));
+        try {
+            if (!getDataFolder().exists()) getDataFolder().mkdirs();
+            surfaceData.save(getDataFolder().toPath().resolve("arena-surface.yml").toFile());
+            getLogger().info("Saved natural-ground surface baseline for " + world.getName() + ".");
+        } catch (IOException exception) {
+            getLogger().severe("Could not save arena surface baseline: " + exception.getMessage());
+        }
+    }
+
+    private int clearBlocksAboveArenaSurface(World world) {
+        if (!hasArenaSurfaceBaseline(world)) return 0;
+        int cleared = 0;
+        int min = -((int) ARENA_SIZE / 2);
+        int max = (int) ARENA_SIZE / 2 - 1;
+        for (int x = min; x <= max; x++) {
+            for (int z = min; z <= max; z++) {
+                if (Math.abs(x) <= SAFEZONE_RADIUS && Math.abs(z) <= SAFEZONE_RADIUS) continue;
+                Integer surfaceY = arenaSurfaceHeights.get(surfaceKey(x, z));
+                if (surfaceY == null) continue;
+                int topY = world.getHighestBlockYAt(x, z);
+                for (int y = surfaceY + 1; y <= topY; y++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    if (!block.getType().isAir()) {
+                        block.setType(Material.AIR, false);
+                        cleared++;
+                    }
+                }
+            }
+        }
+        return cleared;
     }
 
     private boolean isArenaWorld(World world) {
@@ -1057,10 +1163,15 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockFromTo(BlockFromToEvent event) {
-        if (isArenaWorld(event.getBlock().getWorld())) {
-            rememberOriginalBlock(event.getBlock().getState());
-            rememberOriginalBlock(event.getToBlock().getState());
+        if (!isArenaWorld(event.getBlock().getWorld())) return;
+        Block destination = event.getToBlock();
+        // Fluids are not player interactions: explicitly stop them crossing into the safezone.
+        if (isSafezoneEnabled() && isInSafezone(destination.getLocation())) {
+            event.setCancelled(true);
+            return;
         }
+        rememberOriginalBlock(event.getBlock().getState());
+        rememberOriginalBlock(destination.getState());
     }
 
     @EventHandler(ignoreCancelled = true)
