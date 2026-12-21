@@ -1,3 +1,13 @@
+## [0.25.0] - 2026-12-20
+
+### Fixed
+- Persist Kit Workshop inventory backups in SQLite so players recover their original inventory after reconnects and normal plugin restarts.
+- Restore a workshop player's saved inventory before teleporting them back to the arena; clear temporary Creative inventory if no valid backup exists, preventing Creative items from leaking into the arena.
+- Preserve normal item and experience drops in non-arena worlds; only arena deaths clear drops and experience.
+
+### Documentation
+- Update the README to match the current 0.25.0 feature set and remove obsolete Citizens bot instructions.
+
 ## [0.24.0] - 2026-12-20
 
 ### Fixed
