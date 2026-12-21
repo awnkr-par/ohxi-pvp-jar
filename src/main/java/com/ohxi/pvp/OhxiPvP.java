@@ -1162,9 +1162,16 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         // Run one tick later so other join handlers cannot leave the player at an old location.
         Bukkit.getScheduler().runTask(this, () -> {
             if (!player.isOnline()) return;
-            if (isInWorkshop(player) || restoreWorkshopBackup(player)) {
+            boolean wasInWorkshop = isInWorkshop(player);
+            boolean backupRestored = restoreWorkshopBackup(player);
+            if (backupRestored) {
                 player.setGameMode(GameMode.SURVIVAL);
                 player.sendMessage("§aYour saved inventory was restored after reconnecting.");
+            } else if (wasInWorkshop) {
+                // Never let temporary Creative items escape if a backup was lost or unreadable.
+                player.getInventory().clear();
+                player.setGameMode(GameMode.SURVIVAL);
+                player.sendMessage("§cYour workshop inventory backup was unavailable; temporary items were cleared for safety.");
             }
             World arena = getArenaWorld(true);
             if (arena == null) {
