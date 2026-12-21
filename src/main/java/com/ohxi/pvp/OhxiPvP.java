@@ -142,7 +142,18 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        // Preserve pre-v0.25 in-memory workshop backups across plugin reloads.
         if (database != null) {
+            for (Map.Entry<UUID, byte[]> entry : workshopBackups.entrySet()) {
+                try (PreparedStatement statement = database.prepareStatement(
+                        "INSERT INTO workshop_backups(uuid, inventory) VALUES (?, ?) ON CONFLICT(uuid) DO UPDATE SET inventory = excluded.inventory")) {
+                    statement.setString(1, entry.getKey().toString());
+                    statement.setBytes(2, entry.getValue());
+                    statement.executeUpdate();
+                } catch (SQLException exception) {
+                    getLogger().severe("Could not persist workshop backup for " + entry.getKey() + ": " + exception.getMessage());
+                }
+            }
             try { database.close(); }
             catch (SQLException exception) { getLogger().severe("Could not close database: " + exception.getMessage()); }
         }
@@ -157,6 +168,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_stats (uuid TEXT PRIMARY KEY, kills INTEGER NOT NULL DEFAULT 0, deaths INTEGER NOT NULL DEFAULT 0, selected_tag TEXT)");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_kits (uuid TEXT NOT NULL, name TEXT NOT NULL, inventory BLOB NOT NULL, PRIMARY KEY (uuid, name))");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_tag_unlocks (uuid TEXT NOT NULL, tag_id TEXT NOT NULL, PRIMARY KEY (uuid, tag_id))");
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS workshop_backups (uuid TEXT PRIMARY KEY, inventory BLOB NOT NULL)");
             }
             return true;
         } catch (SQLException exception) {
@@ -549,9 +561,17 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         int y = world.getHighestBlockYAt(0, 0) + 1;
         world.setSpawnLocation(0, y, 0);
         try {
-            workshopBackups.putIfAbsent(player.getUniqueId(), serializeInventory(player.getInventory()));
-        } catch (IOException exception) {
-            player.sendMessage("§cCould not safely store your current inventory.");
+            UUID uuid = player.getUniqueId();
+            byte[] backup = serializeInventory(player.getInventory());
+            try (PreparedStatement statement = database.prepareStatement(
+                    "INSERT INTO workshop_backups(uuid, inventory) VALUES (?, ?) ON CONFLICT(uuid) DO UPDATE SET inventory = excluded.inventory")) {
+                statement.setString(1, uuid.toString());
+                statement.setBytes(2, backup);
+                statement.executeUpdate();
+            }
+            workshopBackups.put(uuid, backup);
+        } catch (IOException | SQLException exception) {
+            player.sendMessage("§cCould not safely store your current inventory. Workshop entry cancelled.");
             getLogger().warning("Workshop backup failed: " + exception.getMessage());
             return;
         }
@@ -567,15 +587,9 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     private void leaveWorkshop(Player player) {
         if (!isInWorkshop(player)) return;
         player.closeInventory();
-        player.getInventory().clear();
-        byte[] backup = workshopBackups.remove(player.getUniqueId());
-        if (backup != null) {
-            try {
-                restoreInventory(player.getInventory(), deserializeInventory(backup));
-            } catch (IOException | ClassNotFoundException | RuntimeException exception) {
-                player.sendMessage("§cYour previous inventory could not be restored. Contact staff.");
-                getLogger().severe("Workshop restore failed for " + player.getName() + ": " + exception.getMessage());
-            }
+        if (!restoreWorkshopBackup(player)) {
+            player.sendMessage("§cYour saved inventory backup could not be restored. You have not been removed from the workshop.");
+            return;
         }
         player.setGameMode(GameMode.SURVIVAL);
         World arena = arenaWorldName == null ? null : Bukkit.getWorld(arenaWorldName);
@@ -635,17 +649,38 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         lastCombatWarning.remove(player.getUniqueId());
         awaitingKitName.remove(player.getUniqueId());
         if (!isInWorkshop(player)) return;
-        byte[] backup = workshopBackups.remove(player.getUniqueId());
-        if (backup != null) {
-            try {
-                restoreInventory(player.getInventory(), deserializeInventory(backup));
-                player.setGameMode(GameMode.SURVIVAL);
-            } catch (IOException | ClassNotFoundException | RuntimeException exception) {
-                getLogger().severe("Could not restore workshop inventory for " + player.getName() + ": " + exception.getMessage());
-            }
-        }
+        restoreWorkshopBackup(player);
         String temporaryWorld = workshopWorldName(player.getUniqueId());
         Bukkit.getScheduler().runTask(this, () -> deleteWorkshopWorld(temporaryWorld));
+    }
+
+    private boolean restoreWorkshopBackup(Player player) {
+        UUID uuid = player.getUniqueId();
+        byte[] backup = workshopBackups.get(uuid);
+        try {
+            if (backup == null) {
+                try (PreparedStatement statement = database.prepareStatement(
+                        "SELECT inventory FROM workshop_backups WHERE uuid = ?")) {
+                    statement.setString(1, uuid.toString());
+                    try (ResultSet result = statement.executeQuery()) {
+                        if (result.next()) backup = result.getBytes("inventory");
+                    }
+                }
+            }
+            if (backup == null) return false;
+            restoreInventory(player.getInventory(), deserializeInventory(backup));
+            try (PreparedStatement statement = database.prepareStatement(
+                    "DELETE FROM workshop_backups WHERE uuid = ?")) {
+                statement.setString(1, uuid.toString());
+                statement.executeUpdate();
+            }
+            workshopBackups.remove(uuid);
+            return true;
+        } catch (SQLException | IOException | ClassNotFoundException | RuntimeException exception) {
+            getLogger().severe("Could not restore workshop inventory for " + player.getName()
+                    + ": " + exception.getMessage());
+            return false;
+        }
     }
 
     private void handleKitCommand(Player player, String[] args) {
@@ -1089,13 +1124,13 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player victim = event.getEntity();
-        // Keep PvP deaths from creating item/experience entities that add clutter and lag.
-        event.getDrops().clear();
-        event.setDroppedExp(0);
         combatTaggedUntil.remove(victim.getUniqueId());
         lastCombatWarning.remove(victim.getUniqueId());
         lastOutsideSafezone.remove(victim.getUniqueId());
         if (!isArenaWorld(victim.getWorld())) return;
+        // Keep arena PvP deaths from creating item/experience entities; other worlds retain normal drops.
+        event.getDrops().clear();
+        event.setDroppedExp(0);
         try {
             ensurePlayer(victim.getUniqueId());
             try (PreparedStatement statement = database.prepareStatement("UPDATE player_stats SET deaths = deaths + 1 WHERE uuid = ?")) {
@@ -1127,6 +1162,10 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         // Run one tick later so other join handlers cannot leave the player at an old location.
         Bukkit.getScheduler().runTask(this, () -> {
             if (!player.isOnline()) return;
+            if (isInWorkshop(player) || restoreWorkshopBackup(player)) {
+                player.setGameMode(GameMode.SURVIVAL);
+                player.sendMessage("§aYour saved inventory was restored after reconnecting.");
+            }
             World arena = getArenaWorld(true);
             if (arena == null) {
                 getLogger().warning("Could not send joining player to arena spawn: no arena world is configured.");
