@@ -6,7 +6,6 @@ import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.WorldCreator;
 import org.bukkit.WorldType;
-import org.bukkit.HeightMap;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -931,7 +930,8 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         for (int x = min; x <= max; x++) {
             for (int z = min; z <= max; z++) {
                 int surfaceY = world.getMinHeight();
-                for (int y = world.getMaxHeight() - 1; y >= world.getMinHeight(); y--) {
+                int topY = world.getHighestBlockYAt(x, z);
+                for (int y = topY; y >= world.getMinHeight(); y--) {
                     Material type = world.getBlockAt(x, y, z).getType();
                     String name = type.name();
                     if (type.isSolid() && !name.endsWith("_LEAVES")
