@@ -2,17 +2,18 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.19.0
+## Current version: 0.25.0
 
 ### Features
-- Arena setup, world border, and a central 15x15 safezone centered at (0, 0).
-- Safezone protection for PvP, block placement/breaking, interaction, and explosions.
-- Players always join, respawn, and return to the arena at the origin in Survival mode.
-- Combat tagging prevents players from entering the safezone while tagged.
-- Arena block changes are tracked and restored every 10 minutes; admins can run `/mapreset`.
+- 150x150 arena world border with a central 15x15 safezone.
+- Safezone protection for PvP, block placement/breaking, interactions, explosions, and incoming fluid flow.
+- Players join and respawn at the arena spawn in Survival mode.
+- Combat tagging prevents players from entering the safezone while tagged, including server-side NPC players.
+- Arena reset tracks block changes and clears blocks above the saved natural-ground baseline every 10 minutes.
+- Admin controls for automatic resets, manual resets, and recapturing the arena surface baseline.
 - SQLite-backed kills, deaths, cosmetic kill tags, and player-created kits.
 - Private temporary Creative kit workshops; up to 10 saved kits per player.
-- Citizens-based player NPC combat bots: copied player loadouts, nearest-player targeting, navigation, weapon selection, melee combat, and respawning (Citizens required).
+- Workshop inventory backups survive normal plugin restarts and reconnects.
 
 ## Commands
 
@@ -26,20 +27,22 @@ A custom free-for-all PvP plugin for Paper 26.2.
 | `/tag list`, `/tag use <name>`, `/tag off` | Manage cosmetic kill tags |
 | `/tag grant <player> <tag>` | Unlock a tag (admin) |
 | `/kit` | Open the kit manager |
-| `/mapreset` | Restore tracked arena block changes (admin) |
-| `/bot spawn [name]`, `/bot list` | Spawn and list combat NPCs (admin) |
-| `/bot remove <id|name|all>`, `/bot info` | Remove bots and inspect AI (admin) |
+| `/kit list` | List saved kits |
+| `/kit create <name>`, `/kit load <name>`, `/kit delete <name>` | Manage kits; create/delete in the Kit Workshop |
+| `/mapreset` | Manually reset the arena (admin) |
+| `/mapreset on` / `/mapreset off` | Enable or disable automatic resets (admin) |
+| `/mapreset baseline` | Capture the current arena ground as the reset baseline (admin) |
 
 ## Build
 
-Requires JDK 25, Gradle 9.1 or newer, and the Citizens Maven repository for compilation. Citizens must also be installed on the server.
+Requires JDK 25 and Gradle 9.1 or newer.
 
 ```bash
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.19.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.25.0.jar`.
 
 ## Data
 
-Player statistics and saved kits are stored in `plugins/OhxiPvP/players.db`. Back up this database before removing the plugin or changing server installations.
+Player statistics, saved kits, and workshop recovery backups are stored in `plugins/OhxiPvP/players.db`. Back up this database before removing the plugin or changing server installations.
