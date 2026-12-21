@@ -1,3 +1,10 @@
+## [0.24.0] - 2026-12-20
+
+### Fixed
+- Persist a natural-ground height baseline for the 150x150 arena and clear every block above it during manual and timed resets, including blocks missed by change events.
+- Stop fluid flow when its destination is inside the enabled safezone.
+- Keep the 15x15 safezone excluded from surface clearing and block restoration.
+
 ## [0.23.0] - 2026-12-20
 
 ### Added
