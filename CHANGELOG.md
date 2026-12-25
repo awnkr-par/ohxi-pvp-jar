@@ -1,3 +1,8 @@
+## [0.26.1] - 2026-12-24
+
+### Fixed
+- Keep `/tutorial` strictly player-facing; remove all admin-only setup and terrain-reset instructions.
+
 ## [0.26.0] - 2026-12-24
 
 ### Added
