@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.25.0
+## Current version: 0.26.0
 
 ### Features
 - 150x150 arena world border with a central 15x15 safezone.
