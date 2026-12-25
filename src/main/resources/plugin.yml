@@ -18,7 +18,7 @@ commands:
     usage: /tag [list|use <name>|off] or /tag grant <player> <tag>
     permission: ohxipvp.use
   tutorial:
-    description: Explain OhxiPvP gameplay, kits, stats, tags, and admin controls.
+    description: Explain OhxiPvP gameplay, kits, stats, and tags.
     usage: /tutorial
     permission: ohxipvp.use
   kit:
