@@ -2,14 +2,14 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.26.1
+## Current version: 0.27.0
 
 ### Features
 - 150x150 arena world border with a central 15x15 safezone.
 - Safezone protection for PvP, block placement/breaking, interactions, explosions, and incoming fluid flow.
 - Players join and respawn at the arena spawn in Survival mode.
 - Combat tagging prevents players from entering the safezone while tagged, including server-side NPC players.
-- Arena reset tracks block changes and clears blocks above the saved natural-ground baseline every 10 minutes.
+- Arena reset tracks block changes and scans actual non-air blocks above the saved ground baseline every 10 minutes, including fluids and cobwebs that heightmaps may omit.
 - Admin controls for automatic resets, manual resets, and recapturing the arena surface baseline.
 - SQLite-backed kills, deaths, cosmetic kill tags, and player-created kits.
 - Private temporary Creative kit workshops; up to 10 saved kits per player.
@@ -42,7 +42,7 @@ Requires JDK 25 and Gradle 9.1 or newer.
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.26.1.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.27.0.jar`.
 
 ## Data
 
