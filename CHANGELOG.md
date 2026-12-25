@@ -1,3 +1,9 @@
+## [0.26.0] - 2026-12-24
+
+### Added
+- Add `/tutorial` with player-facing explanations of arena rules, safezone and combat tagging, kits, stats, kill tags, and useful commands.
+- Show terrain reset and setup guidance to admins only; no FightBot instructions are included.
+
 ## [0.25.0] - 2026-12-20
 
 ### Fixed
