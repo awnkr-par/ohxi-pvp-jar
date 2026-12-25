@@ -2,7 +2,7 @@
 
 A custom free-for-all PvP plugin for Paper 26.2.
 
-## Current version: 0.26.0
+## Current version: 0.26.1
 
 ### Features
 - 150x150 arena world border with a central 15x15 safezone.
@@ -19,7 +19,7 @@ A custom free-for-all PvP plugin for Paper 26.2.
 
 | Command | Description |
 |---|---|
-| `/tutorial` | Explain gameplay, safezone rules, kits, stats, tags, and admin controls (admins also see terrain/reset commands). |
+| `/tutorial` | Explain gameplay, safezone rules, kits, stats, and cosmetic tags. |
 | `/ohxi info` | Show arena configuration |
 | `/ohxi setup` | Configure the current world (admin) |
 | `/ohxi unset` or `/unset` | Temporarily disable safezone protection (admin) |
@@ -42,7 +42,7 @@ Requires JDK 25 and Gradle 9.1 or newer.
 gradle clean build
 ```
 
-The plugin JAR is generated at `build/libs/OhxiPvP-0.25.0.jar`.
+The plugin JAR is generated at `build/libs/OhxiPvP-0.26.1.jar`.
 
 ## Data
 
