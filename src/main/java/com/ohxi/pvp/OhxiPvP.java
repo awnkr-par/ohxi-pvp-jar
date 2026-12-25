@@ -1029,7 +1029,13 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 if (Math.abs(x) <= SAFEZONE_RADIUS && Math.abs(z) <= SAFEZONE_RADIUS) continue;
                 Integer surfaceY = arenaSurfaceHeights.get(surfaceKey(x, z));
                 if (surfaceY == null) continue;
-                int topY = world.getHighestBlockYAt(x, z);
+                // Do not use getHighestBlockYAt here: its heightmap can omit
+                // fluids and non-motion-blocking blocks (for example cobwebs).
+                // Find the actual highest non-air block in this column instead.
+                int topY = world.getMaxHeight() - 1;
+                while (topY > surfaceY && world.getBlockAt(x, topY, z).getType().isAir()) {
+                    topY--;
+                }
                 for (int y = surfaceY + 1; y <= topY; y++) {
                     Block block = world.getBlockAt(x, y, z);
                     if (!block.getType().isAir()) {
