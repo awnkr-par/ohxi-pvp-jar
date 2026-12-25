@@ -17,6 +17,10 @@ commands:
     description: View, equip, or hide cosmetic kill tags.
     usage: /tag [list|use <name>|off] or /tag grant <player> <tag>
     permission: ohxipvp.use
+  tutorial:
+    description: Explain OhxiPvP gameplay, kits, stats, tags, and admin controls.
+    usage: /tutorial
+    permission: ohxipvp.use
   kit:
     description: Open the kit GUI, build kits in Creative mode, and save, load, list, or delete them.
     usage: /kit
