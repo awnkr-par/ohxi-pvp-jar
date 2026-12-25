@@ -265,6 +265,7 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
                 return true;
             }
             case "ohxi" -> { handleOhxiCommand(sender, args); return true; }
+            case "tutorial" -> { showTutorial(sender); return true; }
             case "kit" -> {
                 if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
                 handleKitCommand(player, args);
@@ -315,6 +316,39 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
             default -> { return true; }
         }
     }
+
+    private void showTutorial(CommandSender sender) {
+        sender.sendMessage("§6§l========== Ohxi PvP Tutorial ==========");
+        sender.sendMessage("§e§lTHE BASICS");
+        sender.sendMessage("§7This is a free-for-all PvP arena: fight other players and build your total kills.");
+        sender.sendMessage("§7You join and respawn at the arena center in §fSurvival§7. The arena border is §f150x150§7.");
+        sender.sendMessage("§e§lSAFEZONE");
+        sender.sendMessage("§7The center safezone is §f15x15§7 (X/Z from -7 to +7). Players cannot damage each other there.");
+        sender.sendMessage("§7Block placing, breaking, and interactions are blocked in the safezone. Explosions and incoming fluids are blocked too.");
+        sender.sendMessage("§7After arena PvP damage, you are combat-tagged for §f10 seconds§7 by default. You cannot enter the safezone until it expires.");
+        sender.sendMessage("§e§lKITS");
+        sender.sendMessage("§7Use §f/kit §7to open your kit manager. Enter your private temporary Creative workshop to build loadouts.");
+        sender.sendMessage("§7Save kits from the menu or with §f/kit create <name>§7. You can keep up to §f10 kits§7; names allow letters, numbers, spaces, _ and -.");
+        sender.sendMessage("§7Use §f/kit list§7, §f/kit load <name>§7, and §f/kit delete <name>§7 to manage them.");
+        sender.sendMessage("§7Your normal inventory is backed up when entering the workshop and restored when you return to the arena.");
+        sender.sendMessage("§e§lKILLS, STATS & TAGS");
+        sender.sendMessage("§7Arena kills and deaths are saved. Check yours with §f/stats§7, or another online player's with §f/stats <player>§7.");
+        sender.sendMessage("§7Kill tags are cosmetic tab-list titles. Use §f/tag list§7, §f/tag use <name>§7, or §f/tag off§7. Tags unlock through kills or staff grants.");
+        sender.sendMessage("§e§lUSEFUL COMMANDS");
+        sender.sendMessage("§f/arena §7- return to the arena spawn.");
+        sender.sendMessage("§f/ohxi info §7- view arena and safezone status.");
+        sender.sendMessage("§f/tutorial §7- show this guide again.");
+        if (sender.hasPermission("ohxipvp.admin")) {
+            sender.sendMessage("§e§lADMIN TERRAIN & RESET COMMANDS");
+            sender.sendMessage("§f/mapreset §7- manually restore tracked arena changes and clear blocks above the saved ground-height baseline.");
+            sender.sendMessage("§f/mapreset on|off §7- enable or disable automatic resets (10-minute interval by default).");
+            sender.sendMessage("§f/mapreset baseline §7- capture the current arena ground heights as the new surface baseline; do this only after preparing the terrain you want to preserve.");
+            sender.sendMessage("§f/ohxi setup §7- configure the current world as the arena and re-enable safezone protection.");
+            sender.sendMessage("§f/unset §7- temporarily disable safezone protection while building; use /ohxi setup to turn it back on.");
+        }
+        sender.sendMessage("§6§l====================================");
+    }
+
     private void handleOhxiCommand(CommandSender sender, String[] args) {
         if (args.length == 0 || args[0].equalsIgnoreCase("info")) {
             String configuredWorld = arenaWorldName == null || arenaWorldName.isBlank() ? "not configured" : arenaWorldName;
