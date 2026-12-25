@@ -338,14 +338,6 @@ public final class OhxiPvP extends JavaPlugin implements Listener {
         sender.sendMessage("§f/arena §7- return to the arena spawn.");
         sender.sendMessage("§f/ohxi info §7- view arena and safezone status.");
         sender.sendMessage("§f/tutorial §7- show this guide again.");
-        if (sender.hasPermission("ohxipvp.admin")) {
-            sender.sendMessage("§e§lADMIN TERRAIN & RESET COMMANDS");
-            sender.sendMessage("§f/mapreset §7- manually restore tracked arena changes and clear blocks above the saved ground-height baseline.");
-            sender.sendMessage("§f/mapreset on|off §7- enable or disable automatic resets (10-minute interval by default).");
-            sender.sendMessage("§f/mapreset baseline §7- capture the current arena ground heights as the new surface baseline; do this only after preparing the terrain you want to preserve.");
-            sender.sendMessage("§f/ohxi setup §7- configure the current world as the arena and re-enable safezone protection.");
-            sender.sendMessage("§f/unset §7- temporarily disable safezone protection while building; use /ohxi setup to turn it back on.");
-        }
         sender.sendMessage("§6§l====================================");
     }
 
