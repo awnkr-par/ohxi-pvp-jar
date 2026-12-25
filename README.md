@@ -19,6 +19,7 @@ A custom free-for-all PvP plugin for Paper 26.2.
 
 | Command | Description |
 |---|---|
+| `/tutorial` | Explain gameplay, safezone rules, kits, stats, tags, and admin controls (admins also see terrain/reset commands). |
 | `/ohxi info` | Show arena configuration |
 | `/ohxi setup` | Configure the current world (admin) |
 | `/ohxi unset` or `/unset` | Temporarily disable safezone protection (admin) |
